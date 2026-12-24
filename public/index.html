@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Firenze dal vivo</title>
+<meta name="claude:search" content="A 3D map of Florence, Italy with buses, trams and Trenitalia and Italo trains moving across the city. Tap a vehicle for its line, destination and delay, open a station board, or drop a rider warning on the map. A live transit tracker, in English and Italian.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700&display=swap">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=24">
+</head>
+<body>
+<div id="map" aria-label="Map of Florence"><canvas id="hud" aria-hidden="true"></canvas></div>
+<header>
+  <div class="top"><h1>Firenze dal vivo</h1><time id="clock"></time><button id="lang" aria-label="Italiano">IT</button></div>
+  <div class="chips" id="chips"></div>
+  <div class="filter"><input id="q" type="search" autocomplete="off" spellcheck="false"><button id="qclear" hidden aria-label="Clear">×</button><button id="saved">☆</button><button id="explore">•••</button></div>
+  <div id="results" hidden></div>
+  <p id="notice" role="status" hidden></p>
+</header>
+<button id="exit" hidden></button>
+<div id="toast" role="status" hidden></div>
+<div id="cross" hidden></div>
+<section id="sheet" hidden aria-live="polite"></section>
+<div id="satbar" hidden role="group" aria-label="Satellite year"></div>
+<nav><button id="stations"></button><button id="traffic" aria-pressed="false"></button><button id="view"></button><button id="report" class="main"></button></nav>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="scene3d.js?v=24"></script>
+<script type="module" src="app.js?v=24"></script>
+</body>
+</html>

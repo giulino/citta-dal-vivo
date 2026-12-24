@@ -1,0 +1,53 @@
+{
+ "measured": "2026-12-23T14:17:48.000Z",
+ "minutes": 33,
+ "bus": {
+  "updates": 7,
+  "n": 2851,
+  "half": 244,
+  "most": 666,
+  "p90": 1267,
+  "bias": 0,
+  "withoutEstimate": {
+   "n": 2851,
+   "half": 2055,
+   "most": 3692,
+   "p90": 4960
+  },
+  "byAge": [
+   {
+    "maxAgeSec": 360,
+    "n": 1610,
+    "half": 235,
+    "most": 658,
+    "p90": 1263
+   },
+   {
+    "maxAgeSec": 480,
+    "n": 78,
+    "half": 266,
+    "most": 689,
+    "p90": 1066
+   },
+   {
+    "maxAgeSec": 720,
+    "n": 1101,
+    "half": 251,
+    "most": 674,
+    "p90": 1305
+   }
+  ],
+  "notScored": {
+   "newTrip": 802,
+   "offRoute": 46,
+   "noPrediction": 118
+  }
+ },
+ "train": {
+  "trains": 22,
+  "n": 182,
+  "half": 845,
+  "most": 2751,
+  "p90": 7580
+ }
+}

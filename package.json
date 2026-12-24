@@ -1,0 +1,21 @@
+{
+  "name": "firenze-live",
+  "version": "0.1.0",
+  "description": "Free, non-profit live 3D map of Florence buses, trams and trains",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "check": "node check-feeds.js",
+    "measure": "node measure.js score --save"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "gtfs-realtime-bindings": "^1.1.1",
+    "proj4": "^2.23.0"
+  }
+}
