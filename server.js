@@ -47,7 +47,7 @@ export function createApp(feeds, reports) {
   timer.unref();
   const server = http.createServer(async (req, res) => {
     try {
-      const { pathname: p } = new URL(req.url, 'http://x');
+      let p; try { p = new URL(req.url, 'http://x').pathname; } catch { return send(req, res, 400, { error: 'invalid address' }); }
       if (req.method === 'POST') {
         const vote = /^\/api\/reports\/([\w-]{36})\/vote$/.exec(p);
         if (p !== '/api/reports' && p !== '/api/sightings' && !vote) return send(req, res, 404, { error: 'not found' });
@@ -140,7 +140,7 @@ export function createApp(feeds, reports) {
       const al = /^\/api\/notices\/([\w-]{1,40})$/.exec(p);
       if (al) return send(req, res, 200, feeds.noticesFresh() ? (feeds.bus.alerts.get(al[1]) || []).slice(0, 3) : []);
       const pa = /^\/api\/path\/([\w:.%-]{1,120})$/.exec(p);
-      if (pa) { const id = decodeURIComponent(pa[1]), v = feeds.path(id); return v ? send(req, res, 200, v, 'application/json', 'public, max-age=3600') : send(req, res, 404, { error: 'not found' }); }
+      if (pa) { let id; try { id = decodeURIComponent(pa[1]); } catch { return send(req, res, 400, { error: 'invalid path' }); } const v = feeds.path(id); return v ? send(req, res, 200, v, 'application/json', 'public, max-age=3600') : send(req, res, 404, { error: 'not found' }); }
       if (p === '/api/status') return send(req, res, 200, feeds.status);
       const st = /^\/api\/stations\/([\w-]+)$/.exec(p), station = st && config.stations.find(s => s.id === st[1]);
       if (station) return send(req, res, 200, cached(p, 10000, () => ({ now: Date.now() / 1000, station: station.name, trains: feeds.board(station) })));

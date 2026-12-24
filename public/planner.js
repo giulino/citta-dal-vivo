@@ -24,6 +24,13 @@ export function reserve(boxes, x, y, width, height, gap) {
   return true;
 }
 
+// When a reminder's arrival time moves: five minutes before it, or right away if that moment has passed.
+// One set inside the last five minutes keeps firing at the arrival itself.
+export function movedDue(alarm, expected, now) {
+  const early = expected - 300;
+  return early > now ? early : alarm.due < alarm.expected ? now : expected;
+}
+
 // The operator notice covers New Year's Eve, including departures past midnight.
 export function gestNotice(lang,now=Date.now()) {
   const it=lang==='it';

@@ -1,11 +1,11 @@
 import {prepareBridge} from './bridge-footprints.js';
 import {accuracyText,accuracyPanel} from './accuracy.js';
 import {barrierIcon,workSites,roads,distanceTo,nearCamera,trafficStatus} from './traffic.js';
-import {campusPlaces,campusText,campusVerdict,nearbyLiveLines,bikeReachTargets} from './campus.js';
+import {campusPlaces,campusText,campusConditions,nearbyLiveLines,bikeReachTargets} from './campus.js';
 import { atmosphere } from './weather.js';
 import {cityText,cameraUrl,cameras,trafficCameras,parkingSource,satelliteLayer,satelliteYears} from './city-layers.js';
 import {checkFavoriteAlerts,smartText} from './smart-alerts.js';
-import {routeSections,fold, matches, suggestions, reserve, gestNotice} from './planner.js';
+import {routeSections,fold, matches, suggestions, reserve, gestNotice, movedDue} from './planner.js';
 {
 const DEMO = window.DEMO; // only the preview has this; the real site talks to the server
 const $ = id => document.getElementById(id);
@@ -20,7 +20,7 @@ const T = {
     updated: n => `Updated ${n}`, lastGps: n => `Last GPS ${n}`, sec: n => `${n} s ago`, min: n => `${n} min ago`, platform: 'platform', within: m => `In our tests, 8 in 10 estimates were within ${m} m.`, official: 'Notices from the operator', cancelled: 'Cancelled', none: 'No trains in the next three hours.', loading: 'Loading…', fail: 'No connection. Showing the last known positions.', wait: 'Waiting for live data from the server.',
     feeds: { bus: 'Buses', tram: 'Trams', trenitalia: 'Trenitalia trains', italo: 'Italo trains' }, down: f => `${f}: data not available right now.`, expired: f => `${f}: the published timetable has run out.`, 'no-live': f => `${f}: no live delays, timetable only.`,
     what: 'What is happening?', move: 'Drag the map so the circle is on the place.', close: 'Close', sent: 'Thanks. Other riders can see it now.', many: 'You have sent several reports. Try again in 10 minutes.', err: 'That did not go through. Try again.', emergency: 'In danger? Call 112 first.',
-    still: 'Is it still there?', yes: 'Yes', no: 'No longer', voted: 'Thanks for checking.', confirms: n => n === 1 ? '1 rider reported this' : `${n} riders confirmed this`,
+    still: 'Is it still there?', yes: 'Yes', no: 'No longer', voted: 'Thanks for checking.', votedAlready: 'You have already answered for this report.', reportGone: 'This report is no longer active.', confirms: n => n === 1 ? '1 rider reported this' : `${n} riders confirmed this`,
     types: { unsafe: 'Feels unsafe', crowded: 'Very crowded', delay: 'Long wait', broken: 'Something broken', strike: 'Strike or closure' } },
   it: { bus: 'Bus', tram: 'Tram', train: 'Treni', stations: 'Stazioni', traffic: 'Traffico', report: 'Segnala', view: ['Piana', '3D'], filterPh: 'Filtra linea (14, T2, C1, SMN…)', follow: 'Segui', following: 'Non seguire',
     stopNone: 'Nessun tram nella prossima ora.', tramHere: 'Tram appena arrivato qui', tramHereOk: l => `Grazie! Posizione live calibrata per ${l}.`, tramHereNone: 'Nessun tram è previsto vicino a questa fermata adesso.',
@@ -32,7 +32,7 @@ const T = {
     updated: n => `Aggiornato ${n}`, lastGps: n => `Ultimo GPS ${n}`, sec: n => `${n} s fa`, min: n => `${n} min fa`, platform: 'binario', within: m => `Nelle nostre prove, 8 stime su 10 erano entro ${m} m.`, official: 'Avvisi del gestore', cancelled: 'Cancellato', none: 'Nessun treno nelle prossime tre ore.', loading: 'Caricamento…', fail: 'Connessione assente. Ultime posizioni note.', wait: 'In attesa dei dati in tempo reale dal server.',
     feeds: { bus: 'Bus', tram: 'Tram', trenitalia: 'Treni Trenitalia', italo: 'Treni Italo' }, down: f => `${f}: dati non disponibili in questo momento.`, expired: f => `${f}: l'orario pubblicato è scaduto.`, 'no-live': f => `${f}: ritardi in tempo reale assenti, solo orario.`,
     what: 'Che cosa succede?', move: 'Sposta la mappa finché il cerchio è sul posto.', close: 'Chiudi', sent: 'Grazie. Ora la vedono anche gli altri.', many: 'Hai inviato più segnalazioni. Riprova tra 10 minuti.', err: 'Invio non riuscito. Riprova.', emergency: 'In pericolo? Chiama prima il 112.',
-    still: 'È ancora così?', yes: 'Sì', no: 'Non più', voted: 'Grazie della conferma.', confirms: n => n === 1 ? 'Segnalato da 1 persona' : `Confermato da ${n} persone`,
+    still: 'È ancora così?', yes: 'Sì', no: 'Non più', voted: 'Grazie della conferma.', votedAlready: 'Hai già risposto per questa segnalazione.', reportGone: 'Questa segnalazione non è più attiva.', confirms: n => n === 1 ? 'Segnalato da 1 persona' : `Confermato da ${n} persone`,
     types: { unsafe: 'Poco sicuro', crowded: 'Molto affollato', delay: 'Lunga attesa', broken: 'Guasto', strike: 'Sciopero o chiusura' } }
 };
 const copy = {
@@ -41,9 +41,9 @@ const copy = {
     explore:'Explore Florence', cinema:'Cinema', ride:'Ride along', exit:'Back to map', replay:'Replay', play:'Play', pause:'Pause', pulse:'City pulse',
     near:'Nearby stops', none:'No stops found nearby.', noSaved:'Save a stop or line with ☆ to find it here.', station:'Station', landmark:'Landmark',
     liveBus:'Operator predictions · next hour', noBus:'No predicted arrivals in the next hour.', unavailable:'Predictions unavailable.', boardError:'Unable to load arrivals. Retrying…',
-    timeline:'Upcoming stops', remind:'Remind me', cancel:'Cancel', minutes:'5 min before', reminder:'Fixed reminder for the displayed time. Keep this tab open and active.', due:'Coming up', alerts:'Reminders',
+    timeline:'Upcoming stops', remind:'Remind me', cancel:'Cancel', minutes:'5 min before', reminder:'Reminder. It follows the live prediction when there is one. Keep this tab open and active.', due:'Coming up', alerts:'Reminders',
     expiredAlert:'That time has passed.', unavailableStorage:'Saved for this session only.', later:'No recorded frames yet.', replayInfo:'Minute snapshots · up to 24 hours since restart · excludes rider sightings',
-    slow:'Slow traffic areas', lateCount:'Vehicles ≥ 5 min late', warnings:'Rider warnings', roadOff:'Roadworks data unavailable', sigOff:'Signal data unavailable', live:'Live', arrival:'Expected', historyError:'Replay unavailable', back:'Live map', nearMe:'Near me', nearNone:'No stops within 450 m of this view.', walkMin:m=>`${m} min walk`, remMoved:(l,h)=>`Reminder shifted · ${l} now ${h}`,
+    slow:'Slow traffic areas', lateCount:'Vehicles ≥ 5 min late', warnings:'Rider warnings', roadOff:'Roadworks data unavailable', sigOff:'Signal data unavailable', live:'Live', arrival:'Expected', historyError:'Replay unavailable', back:'Live map', nearMe:'Near me', nearNone:'No stops within 450 m.', nearView:'Your location is unavailable. Showing stops near the centre of the map.', walkMin:m=>`${m} min walk`, remMoved:(l,h)=>`Reminder shifted · ${l} now ${h}`,
     expiring:(f,d)=>f+' timetable valid through '+d.slice(6)+'/'+d.slice(4,6)+'.'
   },
   it: {
@@ -51,9 +51,9 @@ const copy = {
     explore:'Esplora Firenze', cinema:'Cinema', ride:'A bordo', exit:'Torna alla mappa', replay:'Rivedi', play:'Riproduci', pause:'Pausa', pulse:'La città ora',
     near:'Fermate vicine', none:'Nessuna fermata vicina.', noSaved:'Salva una fermata o linea con ☆ per ritrovarla qui.', station:'Stazione', landmark:'Luogo',
     liveBus:'Previsioni del gestore · prossima ora', noBus:'Nessun arrivo previsto nella prossima ora.', unavailable:'Previsioni non disponibili.', boardError:'Arrivi non disponibili. Nuovo tentativo in corso…',
-    timeline:'Prossime fermate', remind:'Avvisami', cancel:'Annulla', minutes:'5 min prima', reminder:'Promemoria fisso per l’orario mostrato. Tieni questa scheda aperta e attiva.', due:'In arrivo', alerts:'Promemoria',
+    timeline:'Prossime fermate', remind:'Avvisami', cancel:'Annulla', minutes:'5 min prima', reminder:'Promemoria. Segue la previsione in tempo reale, se disponibile. Tieni questa scheda aperta e attiva.', due:'In arrivo', alerts:'Promemoria',
     expiredAlert:'Orario già passato.', unavailableStorage:'Salvato solo per questa sessione.', later:'Nessuna registrazione disponibile.', replayInfo:'Un’immagine al minuto · fino a 24 ore dal riavvio · avvistamenti esclusi',
-    slow:'Zone di traffico lento', lateCount:'Mezzi con almeno 5 min di ritardo', warnings:'Segnalazioni', roadOff:'Dati cantieri non disponibili', sigOff:'Dati semafori non disponibili', live:'In tempo reale', arrival:'Previsto', historyError:'Registrazione non disponibile', back:'Mappa in diretta', nearMe:'Vicino a me', nearNone:'Nessuna fermata entro 450 m da qui.', walkMin:m=>`${m} min a piedi`, remMoved:(l,h)=>`Promemoria aggiornato · ${l} ora ${h}`,
+    slow:'Zone di traffico lento', lateCount:'Mezzi con almeno 5 min di ritardo', warnings:'Segnalazioni', roadOff:'Dati cantieri non disponibili', sigOff:'Dati semafori non disponibili', live:'In tempo reale', arrival:'Previsto', historyError:'Registrazione non disponibile', back:'Mappa in diretta', nearMe:'Vicino a me', nearNone:'Nessuna fermata entro 450 m.', nearView:'Posizione non disponibile. Fermate vicine al centro della mappa.', walkMin:m=>`${m} min a piedi`, remMoved:(l,h)=>`Promemoria aggiornato · ${l} ora ${h}`,
     expiring:(f,d)=>'Orario '+f+' valido fino al '+d.slice(6)+'/'+d.slice(4,6)+'.'
   }
 };
@@ -209,10 +209,6 @@ map.on('load', async () => {
   }
   map.addLayer({ id: 'places', type: 'symbol', source: 'places', layout: { 'icon-image': ['get', 'i'], 'icon-allow-overlap': true, 'icon-anchor': 'bottom' } });
   ready = true;
-  if (showBikes) {
-    const bh = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['bike-hubs'] })[0];
-    if (bh) return showBikeHub({ id: bh.properties.id, address: bh.properties.address, lon: bh.geometry.coordinates[0], lat: bh.geometry.coordinates[1] });
-  }
   if (showTraffic) { map.setLayoutProperty('traffic-ribbon','visibility','visible'); loadTraffic(); }
   if (!DEMO) {
     const updateLight = () => {
@@ -301,9 +297,10 @@ function take(s) {
       const v = byId.get(a.vehicleId);
       const call = v?.upcoming?.find(u => u.name === a.stopName);
       if (call && Math.abs(call.expected - a.expected) >= 120) {
+        a.due = movedDue(a, call.expected, Date.now() / 1000);
         a.expected = call.expected;
-        a.due = call.expected - Date.now() / 1000 > 300 ? call.expected - 300 : call.expected;
         toast(t.remMoved(a.label, hhmm(a.expected)));
+        if (sheet?.type === 'saved') showSaved();
       }
     }
   }
@@ -562,6 +559,7 @@ function open(state, ...kids) {
     if (following) map.stop();
     following = null; picked = null;
   }
+  if (focusZone && !(state.id && (state.type === 'campus' || state.type === 'bikes'))) { focusZone = null; updateSelection(performance.now()); }
   if (state.type !== 'history' && historical) { historical = null; chips(); places(); poll(); map.triggerRepaint(); }
   const s = $('sheet'), keep = sheet?.type === state.type && sheet.id === state.id ? s.scrollTop : 0;
   s.dataset.type = state.type;
@@ -658,7 +656,7 @@ function showVehicle(id) {
   if (v.notices) {
     const box = el('div', 'notices'), got = notices.get(v.notices);
     if (got) for (const n of got) { const d = el('details'); d.open = openNotice === n.id; d.append(el('summary', '', n.title[lang] || n.title.it || Object.values(n.title)[0]), el('p', 'soft', n.text[lang] || n.text.it || Object.values(n.text)[0] || '')); d.firstChild.onclick = () => { openNotice = d.open ? null : n.id; }; box.append(d); }
-    else fetch('/api/notices/' + v.notices).then(r => r.json()).then(l => { notices.set(v.notices, l); setTimeout(() => notices.delete(v.notices), 300000); if (picked === id) showVehicle(id); }).catch(() => {});
+    else json('/api/notices/' + v.notices).then(l => { if (!Array.isArray(l)) return; notices.set(v.notices, l); setTimeout(() => notices.delete(v.notices), 300000); if (picked === id) showVehicle(id); }).catch(() => {});
     if (got?.length) kids.push(el('p', 'soft', t.official), box);
   }
   open({ type: 'vehicle', id }, ...kids);
@@ -754,7 +752,11 @@ function showReport() {
 function showWarning(id) {
   const r = reports.find(x => x.id === id); if (!r) return;
   picked = null;
-  const row = el('div', 'types'), vote = async ok => { try { if (!DEMO) await fetch(`/api/reports/${id}/vote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok }) }); else DEMO.vote(id, ok); row.replaceWith(el('p', '', t.voted)); } catch { row.replaceWith(el('p', '', t.err)); } };
+  const row = el('div', 'types'), vote = async ok => {
+    let status = 0;
+    try { if (DEMO) { DEMO.vote(id, ok); status = 200; } else status = (await fetch(`/api/reports/${id}/vote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok }) })).status; } catch {}
+    row.replaceWith(el('p', '', status === 200 ? t.voted : status === 409 ? t.votedAlready : status === 404 ? t.reportGone : t.err));
+  };
   row.append(btn(t.yes, () => vote(true)), btn(t.no, () => vote(false)));
   open({ type: 'warning' }, head(t.types[r.type]), el('p', '', `${t.confirms(r.yes)}. ${ago((Date.now() - r.at) / 1000)}.`), el('p', '', t.still), row);
 }
@@ -775,7 +777,7 @@ function words() {
   }
   $('exit').textContent = t.exit;
   results.hidden = true;
-  chips(); places(); note(trouble());
+  renderSatbar(); chips(); places(); note(trouble());
 }
 let trafficTimer, trafficVersion=0, trafficData=null, trafficEmpty=false;
 async function loadTraffic() {
@@ -964,7 +966,8 @@ function saveButton(item) {
   refresh(); return b;
 }
 function alarmButton(label, expected, meta = {}) {
-  const key = label + '|' + expected;
+  // A followed vehicle keeps one reminder per stop while its predicted time moves.
+  const key = meta.vehicleId && meta.stopName ? meta.vehicleId + '|' + meta.stopName : label + '|' + expected;
   if (expected <= Date.now()/1000) return el('span');
   const b = btn('', () => {
     if (alarms.has(key)) alarms.delete(key);
@@ -1208,18 +1211,17 @@ function renderSatbar() {
   if (satbar.hidden) return;
   satbar.replaceChildren(
     ...satelliteYears.slice().reverse().map(y => {
-      const b = btn(String(y), () => { satellite.set(true, y); renderSatbar(); });
+      const b = btn(String(y), () => { satellite.set(true, y); });
       b.setAttribute('aria-pressed', satellite.year() === y);
       return b;
     }),
-    btn(cityText[lang].map, () => { satellite.set(false); renderSatbar(); })
+    btn(cityText[lang].map, () => satellite.set(false))
   );
 }
 const satellite = satelliteLayer(map,()=>{
   toast(cityText[lang].unavailable);
   document.querySelector('#satellite')?.setAttribute('aria-pressed','false');
-  renderSatbar();
-});
+},()=>renderSatbar());
 function frameSources(items) {
   if (!items.length || !ready) return;
   if (satellite.active()) satellite.set(false);
@@ -1312,7 +1314,6 @@ function addCityTools(tools) {
     if (!ready) return toast(t.wait);
     satellite.set(!satellite.active());
     layer.setAttribute('aria-pressed',satellite.active());
-    renderSatbar();
     if (satellite.active()) {
       flat = true; $('view').textContent = t.view[1]; close(); toast(c.satelliteInfo);
     }
@@ -1341,8 +1342,8 @@ async function toggleBikes(openPanel = false) {
     return;
   }
   const ct = campusText[lang];
-  const data = await ensureBikes();
-  if (!openPanel) return;
+  const from = sheet, data = await ensureBikes();
+  if (!openPanel || !showBikes || sheet !== from) return;
   const body = el('div', '');
   if (!data?.hubs) {
     body.append(el('p', 'soft', ct.bikesNone));
@@ -1364,7 +1365,7 @@ function showBikeHub(hub) {
   focusZone = { lon: hub.lon, lat: hub.lat, radiusM: 2000, color: '#1d9b72' };
   updateSelection(performance.now());
   const targets = bikeReachTargets(hub, STATIONS);
-  const kids = [head(hub.address, 'Bike', '#127a58'), el('p', 'soft', ct.bikesReach)];
+  const kids = [head(hub.address, lang === 'it' ? 'Bici' : 'Bike', '#127a58'), el('p', 'soft', ct.bikesReach)];
   if (targets.length) {
     kids.push(el('h3', '', ct.bikesReachList));
     for (const p of targets) {
@@ -1382,7 +1383,7 @@ function showBikeHub(hub) {
   placeMarker(hub.lon, hub.lat, '🚲 ' + hub.address.slice(0, 26), 'bike-main-pin');
   for (const p of targets.slice(0, 5)) {
     const mins = Math.max(1, Math.round(p.d / 200));
-    placeMarker(p.lon, p.lat, `${p.label.slice(0, 22)} · ${mins}m`, 'reach-pin', () => {
+    placeMarker(p.lon, p.lat, `${p.label.slice(0, 22)} · ${mins} min`, 'reach-pin', () => {
       if (p.kind === 'station') { showStation(p.id); fly(STATIONS.find(s => s[0] === p.id)); }
       else showCampus(p);
     });
@@ -1415,11 +1416,14 @@ async function showCampus(place) {
   placeMarker(place.lon, place.lat, icon + place.label, place.kind === 'university' ? 'campus-pin' : 'school-pin');
 
   // Live verdict from traffic slowdowns, Tramvia 3.2.1 works and Florence weather
-  const tf = trafficData?.features || [];
-  const slowNear = tf.filter(f => f.geometry?.type !== 'LineString' && !f.properties?.roadwork && typeof f.geometry?.coordinates?.[0] === 'number' && distanceTo(place, f.geometry.coordinates) <= 550).length;
-  const worksNear = tf.filter(f => f.properties?.roadwork && typeof f.geometry?.coordinates?.[0] === 'number' && distanceTo(place, f.geometry.coordinates) <= 550).length;
-  const verdict = campusVerdict(slowNear, worksNear, conditions.weather, lang);
-  body.append(el('p', 'big ' + verdict.level, verdict.text));
+  const verdictLine = el('p', 'soft', t.loading);
+  body.append(verdictLine);
+  // The traffic layer is off by default, so fetch the readings: without them nothing can be called smooth.
+  (trafficData ? Promise.resolve(trafficData) : json('/api/traffic')).catch(() => null).then(data => {
+    const verdict = campusConditions(place, data, conditions.weather, lang);
+    verdictLine.className = verdict.level === 'soft' ? 'soft' : 'big ' + verdict.level;
+    verdictLine.textContent = verdict.text;
+  });
 
   // Active live lines nearby & direct station links
   const allVehicles = [...fleet.values()].map(o => o.v);
@@ -1474,13 +1478,14 @@ function nearMePanel() {
   if (!ready) return toast(t.wait);
   const body = el('div','',t.loading);
   open({type:'near'}, head(t.nearMe), body);
-  const showAt = (lon, lat) => {
+  const showAt = (lon, lat, located = true) => {
     const nearby = stops
       .map(s => ({ s, d: Math.round(distanceTo({ lon, lat }, [s.lon, s.lat])) }))
       .filter(x => x.d <= 450)
       .sort((a, b) => a.d - b.d)
       .slice(0, 8);
     body.replaceChildren();
+    if (!located) body.append(el('p','soft',t.nearView));
     if (!nearby.length) return body.append(el('p','soft',t.nearNone));
     for (const { s, d } of nearby) {
       const mins = Math.max(1, Math.round(d / 75));
@@ -1490,11 +1495,11 @@ function nearMePanel() {
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       pos => showAt(pos.coords.longitude, pos.coords.latitude),
-      () => { const c = map.getCenter(); showAt(c.lng, c.lat); },
+      () => { const c = map.getCenter(); showAt(c.lng, c.lat, false); },
       { timeout: 4000, maximumAge: 60000 }
     );
   } else {
-    const c = map.getCenter(); showAt(c.lng, c.lat);
+    const c = map.getCenter(); showAt(c.lng, c.lat, false);
   }
 }
 function accuracyButton() {
@@ -1668,7 +1673,7 @@ $('traffic').onclick = () => {
 $('lang').onclick = () => { dismissLegend(); lang = lang === 'en' ? 'it' : 'en'; try { localStorage.setItem('lang', lang); } catch {} close(); words(); };
 $('stations').onclick = () => { if (sheet?.type === 'station') return close(); showStation('smn'); fly(STATIONS[0]); };
 $('report').onclick = showReport;
-$('view').onclick = () => { if (satellite.active()) { satellite.set(false); renderSatbar(); } flat = !flat; map.easeTo({ pitch: flat ? 0 : 58, bearing: flat ? 0 : -18, duration: 800 }); words(); };
+$('view').onclick = () => { if (satellite.active()) satellite.set(false); flat = !flat; map.easeTo({ pitch: flat ? 0 : 58, bearing: flat ? 0 : -18, duration: 800 }); words(); };
 map.on('click', e => {
   if (!ready || cinema || sheet?.type === 'history' || sheet?.type === 'report') return;
   const { x, y } = e.point;

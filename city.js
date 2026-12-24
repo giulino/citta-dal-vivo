@@ -21,11 +21,14 @@ export function classifyAlert(alert) {
     ...Object.values(alert?.title || {}),
     ...Object.values(alert?.text || {})
   ].join(' ');
-  const m = DISRUPTION_RE.exec(txt);
-  if (!m) return null;
-  const word = m[1].toLowerCase();
-  if (/scioper|strike|interruzion/.test(word)) return { kind: 'strike', speedFactor: 0.72, spreadAdd: 160 };
-  if (/deviazion|deviat|chius|diversion|closure|corteo|manifestazion|protest/.test(word)) return { kind: 'diversion', speedFactor: 0.76, spreadAdd: 140 };
+  const words = Array.from(txt.matchAll(new RegExp(DISRUPTION_RE.source, 'gi')), m => m[1].toLowerCase());
+  if (!words.length) return null;
+  // The most serious effect decides, whatever the word order: "roadworks: line 14 diverted" is a diversion.
+  const has = re => words.some(w => re.test(w));
+  const strike = { kind: 'strike', speedFactor: 0.72, spreadAdd: 160 };
+  if (has(/scioper|strike/)) return strike;
+  if (has(/deviazion|deviat|chius|diversion|closure|corteo|manifestazion|protest/)) return { kind: 'diversion', speedFactor: 0.76, spreadAdd: 140 };
+  if (has(/interruzion/)) return strike;
   return { kind: 'congestion', speedFactor: 0.82, spreadAdd: 90 };
 }
 
@@ -191,7 +194,7 @@ export class CityContext {
     return '0 priors (cold start)';
   }
   async saveSpeedMemory(force = false) {
-    if (!this.memoryDirty && !force) return;
+    if (this.c.learn === false || (!this.memoryDirty && !force)) return;
     if (!force && Date.now() - this.lastMemorySave < 300000) return;
     this.memoryDirty = false;
     this.lastMemorySave = Date.now();
@@ -254,6 +257,10 @@ export class CityContext {
     } catch (err) {
       await rm(part, { force: true }).catch(() => {});
       if (ageH >= 24) this.roadworks = [];
+      else if (!this.roadworks.length) try { // after a restart, the saved copy is better than none
+        const cached = JSON.parse(await readFile(file, 'utf8'));
+        if (Array.isArray(cached)) this.roadworks = cached;
+      } catch {}
       throw err;
     }
   }
@@ -317,7 +324,7 @@ export class CityContext {
       if (ageH < Infinity) {
         try {
           const cached = JSON.parse(await readFile(file, 'utf8'));
-          if (Array.isArray(cached?.hubs)) { this.bikes = cached; return `${cached.hubs.length} bike-sharing bays (stale)`; }
+          if (Array.isArray(cached?.hubs) && Array.isArray(cached?.lanes)) { this.bikes = cached; return `${cached.hubs.length} bike-sharing bays (stale)`; }
         } catch {}
       }
       throw err;

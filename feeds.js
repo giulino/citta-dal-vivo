@@ -514,8 +514,10 @@ export class Feeds {
   *active(s, now, ahead = 0) {
     if (!s.data) return;
     const live = this.fresh(s.updates, now);
-    for (const back of [0, 1]) {
+    // Yesterday's service runs past midnight, and a board looking ahead late in the evening needs tomorrow's.
+    for (const back of [0, 1, -1]) {
       const day = serviceDay(now * 1000, back);
+      if (now + ahead < day.start - 60) continue;
       for (const t of s.data.trips.values()) {
         const a = day.start + t.stops[0].arr, b = day.start + t.stops.at(-1).dep;
         if (now + ahead < a - 60 || now > b + 6 * 3600 || !runs(s.data.services, t.service, day)) continue;
@@ -741,9 +743,11 @@ export class Feeds {
     const out = [], newest = Math.max(0, ...[...this.bus.list.values()].map(v => v.at));
     if (now - this.bus.at > 120 || now - newest > this.c.bus.maxAgeSec) out.push({ feed: 'bus', problem: 'down' });
     for (const s of this.sched.values()) {
+      // The last service day ends when its last trip does, not at midnight.
+      const nightService = () => !!s.data.trips?.size && !this.running(s, now).next().done;
       if (!s.data) out.push({ feed: s.def.id, problem: 'down' });
-      else if (s.data.lastDay < serviceDay(now * 1000).date) out.push({ feed: s.def.id, problem: 'expired' });
-      else if (s.def.mode==='tram' && s.data.services && !this.tramStatus(now*1000).active) out.push({feed:'tram',problem:'noCalendar'});
+      else if (s.data.lastDay < serviceDay(now * 1000).date && !nightService()) out.push({ feed: s.def.id, problem: 'expired' });
+      else if (s.def.mode==='tram' && s.data.services && !this.tramStatus(now*1000).active && !nightService()) out.push({feed:'tram',problem:'noCalendar'});
       else if (s.def.mode === 'tram' && s.data.lastDay <= serviceDay((now + 3 * 86400) * 1000).date) out.push({ feed: s.def.id, problem: 'expiring', until: s.data.lastDay });
       else if (s.def.updates && !this.fresh(s.updates, now)) out.push({ feed: s.def.id, problem: 'no-live' });
     }

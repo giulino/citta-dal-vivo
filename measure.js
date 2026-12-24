@@ -4,10 +4,12 @@
 // Buses: predict from one GPS fix, using only what was public before the next one, and compare with that next real fix.
 // Trains: compare what the map showed with where the station times observed later say the train was.
 import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { config } from './config.js';
+import { config as live } from './config.js';
 import { Feeds, parsePositions, parseUpdates } from './feeds.js';
 import { dist, loadSchedule, locate, pointAt, predictDetail, project, realTimes, serviceDay } from './gtfs.js';
 
+// Replayed recordings must never replace the speeds the running server has learned.
+const config = { ...live, learn: false };
 const dir = process.env.RECORDING || './data/recording', feeds = new Feeds(config, () => {});
 const trains = config.scheduled.filter(s => s.updates);
 const list = async n => (await readdir(dir)).filter(f => f.startsWith(n + '-') && f.endsWith('.pb')).map(f => { const [seen, made] = f.slice(n.length + 1, -3).split('-').map(Number); return { file: `${dir}/${f}`, seen, made }; }).sort((a, b) => a.seen - b.seen);

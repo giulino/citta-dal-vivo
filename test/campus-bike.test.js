@@ -86,3 +86,18 @@ test('CityContext.loadBikes parses official bike-sharing bays and cycle lanes, c
   const c3 = new CityContext({ ...config, cacheDir: await tmpCache() }, () => {});
   await assert.rejects(() => c3.loadBikes(async () => ({ ok: true, json: async () => ({}) })));
 });
+
+test('a campus is only called smooth when a bus speed was measured nearby', async () => {
+  const { campusConditions } = await import('../public/campus.js');
+  const place = campusPlaces[0], here = [place.lon, place.lat], dry = { label: 'clear' };
+  const f = (type, coordinates, properties = {}) => ({ geometry: { type, coordinates }, properties });
+  const text = (data, weather = dry) => campusConditions(place, data, weather, 'en').text;
+  const en = campusText.en;
+  assert.equal(text(null), en.verdictUnknown);
+  assert.equal(text({ features: [] }), en.verdictUnknown);
+  assert.equal(text({ features: [f('LineString', [[11.1, 43.7], [11.11, 43.7]])] }), en.verdictUnknown);
+  assert.equal(text({ features: [f('LineString', [here, [11.1, 43.7]])] }), en.verdictSmooth);
+  assert.equal(text({ features: [f('Point', here)] }), en.verdictSlow);
+  assert.equal(text({ features: [f('Point', here, { roadwork: 1 })] }), en.verdictWorks);
+  assert.equal(text(null, { label: 'rain' }), en.verdictRain);
+});

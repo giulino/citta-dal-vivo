@@ -70,6 +70,7 @@ export const campusText = {
     bikesReachList: 'Stations, universities & schools within 10 min by bike',
     bikesNone: 'No bike-sharing data available right now.',
     bikesSource: 'Bike sharing bays · City of Florence (CC BY 4.0)',
+    verdictUnknown: 'No recent bus speed readings around this campus.',
     verdictSmooth: 'Smooth traffic around this campus right now.',
     verdictSlow: 'Slow bus traffic nearby — allow an extra 5 min.',
     verdictRain: 'Rain in Florence — buses may run slower; consider leaving 5–10 min early.',
@@ -97,6 +98,7 @@ export const campusText = {
     bikesReachList: 'Stazioni, università e scuole entro 10 min in bici',
     bikesNone: 'Dati bike sharing non disponibili al momento.',
     bikesSource: 'Aree sosta bike sharing · Comune di Firenze (CC BY 4.0)',
+    verdictUnknown: 'Nessuna misura recente della velocità dei bus attorno alla sede.',
     verdictSmooth: 'Circolazione regolare attorno alla sede adesso.',
     verdictSlow: 'Traffico bus lento in zona — calcola 5 min di margine.',
     verdictRain: 'Pioggia a Firenze — i bus possono rallentare; conviene partire 5–10 min prima.',
@@ -105,13 +107,25 @@ export const campusText = {
   }
 };
 
-export function campusVerdict(slowNear, worksNear, weather, lang = 'en') {
+// Counts what the traffic response shows within 550 m. "Smooth" needs a bus speed measured there.
+export function campusConditions(place, data, weather, lang = 'en') {
+  const features = Array.isArray(data?.features) ? data.features : [];
+  const near = c => distanceTo(place, c) <= 550;
+  const point = f => f.geometry?.type === 'Point' && near(f.geometry.coordinates);
+  const slow = features.filter(f => !f.properties?.roadwork && point(f)).length;
+  const works = features.filter(f => f.properties?.roadwork && point(f)).length;
+  const measured = slow > 0 || features.some(f => f.geometry?.type === 'LineString' && f.geometry.coordinates.some(near));
+  return campusVerdict(slow, works, weather, lang, measured);
+}
+
+export function campusVerdict(slowNear, worksNear, weather, lang = 'en', measured = true) {
   const txt = campusText[lang] || campusText.en;
   const wet = weather && (weather.label === 'rain' || weather.label === 'heavy-rain' || weather.label === 'snow');
   if (wet && slowNear > 0) return { level: 'late', text: txt.verdictRainSlow };
   if (wet) return { level: 'late', text: txt.verdictRain };
   if (slowNear > 0) return { level: 'late', text: txt.verdictSlow };
   if (worksNear > 0) return { level: 'late', text: txt.verdictWorks };
+  if (!measured) return { level: 'soft', text: txt.verdictUnknown };
   return { level: 'ok', text: txt.verdictSmooth };
 }
 

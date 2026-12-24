@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
 export class Reports {
   constructor(c, bbox) {
     this.c = c; this.bbox = bbox; this.list = []; this.hits = new Map(); this.votes = new Map(); this.salt = randomBytes(16);
-    try { this.list = JSON.parse(readFileSync(c.file, 'utf8')); } catch {}
+    try { const saved = JSON.parse(readFileSync(c.file, 'utf8')); if (Array.isArray(saved)) this.list = saved; } catch {}
   }
   // Addresses are kept in memory only, hashed, for 10 minutes, to stop spam.
   who(ip) { return createHash('sha256').update(this.salt).update(ip).digest('hex').slice(0, 16); }

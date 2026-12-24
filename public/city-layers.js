@@ -33,7 +33,7 @@ export const cityText = {
 };
 
 export const satelliteYears = [2025, 2024, 2023, 2021];
-export function satelliteLayer(map,onFailure) {
+export function satelliteLayer(map,onFailure,onChange=()=>{}) {
   let enabled = false, year = 2025;
   const streets = ['road-casing','road','rail-bed','rail','bridge-casing','bridge','bridge-water','bridge-neighbours','buildings','monuments-3d'];
   const srcOf = y => 'sentinel-' + y;
@@ -62,6 +62,7 @@ export function satelliteLayer(map,onFailure) {
     for (const id of streets) visibility(id,!active);
     if (active && !wasEnabled) map.easeTo({pitch:0,bearing:0,zoom:Math.min(map.getZoom(),12.5),
       padding:{left:0,right:0,top:0,bottom:0},duration:650});
+    onChange();
   }
   map.on('error',e=>{
     if (enabled && e.sourceId === srcOf(year)) { set(false); onFailure(); }
