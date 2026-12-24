@@ -87,6 +87,11 @@ export function createApp(feeds, reports) {
         const frame = await replay.read(Number(p.split('/').at(-1)));
         return frame ? send(req, res, 200, frame) : send(req, res, 404, { error: 'frame unavailable' });
       }
+      if (p === '/api/bikes') {
+        const v = cached('bikes', 60000, () => feeds.city.bikesGeoJSON());
+        if (!v.hubs) memo.delete('bikes');
+        return send(req, res, 200, v);
+      }
       if (p === '/api/stops') {
         const version=feeds.tramStatus()?.version;
         if (memo.get('stops')?.version!==version) memo.delete('stops');

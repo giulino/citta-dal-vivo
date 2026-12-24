@@ -1,6 +1,7 @@
 import {prepareBridge} from './bridge-footprints.js';
 import {accuracyText,accuracyPanel} from './accuracy.js';
 import {barrierIcon,workSites,roads,distanceTo,nearCamera,trafficStatus} from './traffic.js';
+import {campusPlaces,campusText,campusVerdict,nearbyLiveLines,bikeReachTargets} from './campus.js';
 import { atmosphere } from './weather.js';
 import {cityText,cameraUrl,cameras,trafficCameras,parkingSource,satelliteLayer,satelliteYears} from './city-layers.js';
 import {checkFavoriteAlerts,smartText} from './smart-alerts.js';
@@ -173,13 +174,15 @@ function pill(text, bg, round) {
 }
 
 const fleet = new Map(), hidden = new Set();
-let reports = [], picked = null, following = null, filterQ = '', showTraffic = false, everySec = DEMO ? 1 : 5, lastOk = 0, sheet = null, ready = false;
+let reports = [], picked = null, following = null, filterQ = '', showTraffic = false, showBikes = false, bikesData = null, focusZone = null, everySec = DEMO ? 1 : 5, lastOk = 0, sheet = null, ready = false;
 const matchesFilter = v => selectedLine ? v.mode === selectedLine.mode && name(v) === selectedLine.label && v.dest === selectedLine.alias : matches(v,filterQ);
 map.on('load', async () => {
   try { await document.fonts.load('700 13px Figtree'); } catch {}
   const src = id => map.addSource(id, { type: 'geojson', data: fc([]) });
-  ['lines', 'traffic', 'selection', 'places','bus-stops'].forEach(src);
+  ['lines', 'traffic', 'bikes', 'selection', 'places','bus-stops'].forEach(src);
   const under = map.getLayer('buildings') ? 'buildings' : undefined;
+  map.addLayer({ id: 'bike-lanes', type: 'line', source: 'bikes', filter: ['==', ['get', 'kind'], 'lane'], layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1d9b72', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.8, 16, 4], 'line-opacity': .8 } }, under);
+  map.addLayer({ id: 'bike-hubs', type: 'circle', source: 'bikes', filter: ['==', ['get', 'kind'], 'hub'], layout: { visibility: 'none' }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3.5, 16, 7], 'circle-color': '#127a58', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } }, under);
   map.addLayer({ id: 'traffic-ribbon', type: 'line', source: 'traffic', filter: ['==', ['geometry-type'], 'LineString'], layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'tier'], 'jam', '#cf3a28', 'slow', '#e8b322', '#209a61'], 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 6.5], 'line-offset': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 4.5], 'line-opacity': ['case',['==',['get','samples'],1],.6,.96] } }, under);
   map.addLayer({ id: 'lines', type: 'line', source: 'lines', filter: ['==', ['get', 'mode'], 'tram'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': COLOR.tram, 'line-width': 3.5, 'line-opacity': .78 } }, under);
   map.addLayer({ id:'bus-stops', type:'circle', source:'bus-stops', minzoom:15.5,
@@ -206,6 +209,10 @@ map.on('load', async () => {
   }
   map.addLayer({ id: 'places', type: 'symbol', source: 'places', layout: { 'icon-image': ['get', 'i'], 'icon-allow-overlap': true, 'icon-anchor': 'bottom' } });
   ready = true;
+  if (showBikes) {
+    const bh = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['bike-hubs'] })[0];
+    if (bh) return showBikeHub({ id: bh.properties.id, address: bh.properties.address, lon: bh.geometry.coordinates[0], lat: bh.geometry.coordinates[1] });
+  }
   if (showTraffic) { map.setLayoutProperty('traffic-ribbon','visibility','visible'); loadTraffic(); }
   if (!DEMO) {
     const updateLight = () => {
@@ -485,6 +492,10 @@ function updateSelection(now) {
       sel.push({ type: 'Feature', properties: { kind: 'gps-dot', c }, geometry: { type: 'Point', coordinates: [v.gpsLon, v.gpsLat] } });
     }
   }
+  if (focusZone) {
+    sel.push({ type: 'Feature', properties: { kind: 'spread', c: focusZone.color }, geometry: { type: 'Polygon', coordinates: ring(focusZone.lon, focusZone.lat, focusZone.radiusM) } });
+    sel.push({ type: 'Feature', properties: { kind: 'gps-dot', c: focusZone.color }, geometry: { type: 'Point', coordinates: [focusZone.lon, focusZone.lat] } });
+  }
   if (sel.length || hadSel) { map.getSource('selection').setData(fc(sel)); hadSel = sel.length > 0; }
 }
 let lastFollow = 0, lastPaint = 0;
@@ -555,7 +566,7 @@ function open(state, ...kids) {
 }
 const aim = () => { const r = $('map').getBoundingClientRect(); $('cross').style.top = r.top + r.height / 2 + pad() + 'px'; };
 const pad = () => { const p = map.getPadding(); return ((p.top || 0) - (p.bottom || 0)) / 2; };
-function close() { clearSourceMarkers(); if (historical) { historical = null; chips(); places(); poll(); } if (following) map.stop(); $('sheet').hidden = true; $('cross').hidden = true; sheet = null; picked = null; following = null; lastLabel = 0; map.triggerRepaint(); if (map.getPadding().bottom || map.getPadding().left) map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 }); }
+function close() { clearSourceMarkers(); if (historical) { historical = null; chips(); places(); poll(); } if (following) map.stop(); $('sheet').hidden = true; $('cross').hidden = true; sheet = null; picked = null; following = null; focusZone = null; lastLabel = 0; updateSelection(performance.now()); map.triggerRepaint(); if (map.getPadding().bottom || map.getPadding().left) map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 }); }
 const head = (title, tag, col) => { const h = el('div', 'head'); if (tag) { const x = el('span', 'tag', tag); x.style.background = col; h.append(x); } h.append(el('h2', '', title), btn(t.close, close)); return h; };
 
 const notices = new Map(); let openNotice = null, spotStatus = null;
@@ -1007,7 +1018,8 @@ const stopItem = (id,label,mode,lon,lat) => ({ key:'stop:'+id, kind:'stop', id, 
 const lineItem = v => ({ key:'line:'+v.mode+':'+name(v)+'|'+v.dest, kind:'line', label:name(v), mode:v.mode, alias:v.dest, line:v.line, number:v.number });
 const placesIndex = [
   ...STATIONS.map(([id,label,lon,lat]) => ({key:'station:'+id, kind:'station', id, label, lon, lat, alias:id})),
-  ...LANDMARKS.map(([label,lon,lat]) => ({key:'landmark:'+label, kind:'landmark', label, lon, lat}))
+  ...LANDMARKS.map(([label,lon,lat]) => ({key:'landmark:'+label, kind:'landmark', label, lon, lat})),
+  ...campusPlaces
 ];
 let stopTimer;
 async function loadStops() {
@@ -1026,8 +1038,13 @@ async function loadStops() {
 function resultRow(item) {
   const row = btn('', () => choose(item), 'result');
   const dot = el('i');
-  dot.style.background = COLOR[item.mode] || (item.mode === 'train' ? COLOR.Trenitalia : '#ffb780');
-  row.append(dot, el('span','',item.label), el('small','',item.kind === 'line' ? item.alias || t[item.mode] : item.kind==='parking' ? cityText[lang].parking : t[item.mode || item.kind]));
+  dot.style.background = COLOR[item.mode] || (item.mode === 'train' ? COLOR.Trenitalia : item.kind === 'university' ? '#2c7a5b' : item.kind === 'school' ? '#d9822b' : '#ffb780');
+  const sub = item.kind === 'line' ? item.alias || t[item.mode]
+    : item.kind === 'parking' ? cityText[lang].parking
+    : item.kind === 'university' ? campusText[lang].uniTag
+    : item.kind === 'school' ? campusText[lang].schoolTag
+    : t[item.mode || item.kind];
+  row.append(dot, el('span','',item.label), el('small','',sub));
   return row;
 }
 function suggest() {
@@ -1093,6 +1110,7 @@ function choose(item) {
   applyQuery('');
   if (item.kind === 'station') showStation(item.id);
   else if (item.kind === 'stop') showStop(item.id,item.label);
+  else if (item.kind === 'university' || item.kind === 'school') return showCampus(item);
   else {
     const near = stops.map(x=>({x,d:Math.hypot((x.lon-item.lon)*80400,(x.lat-item.lat)*111320)}))
       .filter(a=>a.d<=1000).sort((a,b)=>a.d-b.d).slice(0,6);
@@ -1294,7 +1312,142 @@ function addCityTools(tools) {
     }
   });
   layer.id = 'satellite'; layer.setAttribute('aria-pressed',satellite.active());
-  tools.append(layer,btn(t.nearMe,nearMePanel),btn(roads[lang].title,()=>trafficPanel()),btn(c.cameras,cameraPanel),btn(c.parking,parkingPanel));
+  const bikeBtn = btn(campusText[lang].bikesBtn, () => toggleBikes(true));
+  bikeBtn.id = 'bikes-toggle'; bikeBtn.setAttribute('aria-pressed', showBikes);
+  tools.append(layer, btn(campusText[lang].menu, campusDirectory), bikeBtn, btn(t.nearMe, nearMePanel), btn(roads[lang].title, ()=>trafficPanel()), btn(c.cameras, cameraPanel), btn(c.parking, parkingPanel));
+}
+async function ensureBikes() {
+  if (bikesData || DEMO) return bikesData;
+  try {
+    const d = await json('/api/bikes');
+    if (Array.isArray(d?.features)) { bikesData = d; if (ready) map.getSource('bikes').setData(d); }
+  } catch {}
+  return bikesData;
+}
+async function toggleBikes(openPanel = false) {
+  if (!ready) return toast(t.wait);
+  showBikes = !showBikes;
+  document.querySelector('#bikes-toggle')?.setAttribute('aria-pressed', showBikes);
+  const vis = showBikes ? 'visible' : 'none';
+  for (const id of ['bike-lanes', 'bike-hubs']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
+  if (!showBikes) {
+    if (sheet?.type === 'bikes') close();
+    return;
+  }
+  const ct = campusText[lang];
+  const data = await ensureBikes();
+  if (!openPanel) return;
+  const body = el('div', '');
+  if (!data?.hubs) {
+    body.append(el('p', 'soft', ct.bikesNone));
+  } else {
+    body.append(el('p', '', `${data.hubs} · ${ct.bikesTitle}`), el('p', 'soft', ct.bikesNote));
+    const center = map.getCenter();
+    const nearHubs = data.features
+      .filter(f => f.properties?.kind === 'hub')
+      .map(f => ({ id: f.properties.id, address: f.properties.address, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], d: Math.round(distanceTo({ lon: center.lng, lat: center.lat }, f.geometry.coordinates)) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 8);
+    for (const h of nearHubs) body.append(btn(`${h.address} · ${h.d} m`, () => showBikeHub(h), 'road-item'));
+    body.append(external(ct.bikesSource, 'https://dati.toscana.it/dataset/be9ee992-0126-4b8d-afd7-16da15bfda71'));
+  }
+  open({ type: 'bikes' }, head(ct.bikesTitle), body);
+}
+function showBikeHub(hub) {
+  const ct = campusText[lang];
+  focusZone = { lon: hub.lon, lat: hub.lat, radiusM: 2000, color: '#1d9b72' };
+  updateSelection(performance.now());
+  focusAt(hub.lon, hub.lat, 14.2);
+  const targets = bikeReachTargets(hub, STATIONS);
+  const kids = [head(hub.address, 'Bike', '#127a58'), el('p', 'soft', ct.bikesReach)];
+  if (targets.length) {
+    kids.push(el('h3', '', ct.bikesReachList));
+    for (const p of targets) {
+      const mins = Math.max(1, Math.round(p.d / 200));
+      kids.push(btn(`${p.label} · ${p.d} m (~${mins} min)`, () => {
+        if (p.kind === 'station') { showStation(p.id); fly(STATIONS.find(s => s[0] === p.id)); }
+        else showCampus(p);
+      }, 'road-item'));
+    }
+  }
+  kids.push(external(ct.bikesSource, 'https://dati.toscana.it/dataset/be9ee992-0126-4b8d-afd7-16da15bfda71'));
+  open({ type: 'bikes', id: hub.id }, ...kids);
+}
+function campusDirectory() {
+  const ct = campusText[lang];
+  const unis = campusPlaces.filter(p => p.kind === 'university');
+  const schools = campusPlaces.filter(p => p.kind === 'school');
+  open({ type: 'campus-list' },
+    head(ct.menu),
+    el('h3', '', `${ct.universities} · ${unis.length}`),
+    ...unis.map(resultRow),
+    el('h3', '', `${ct.schools} · ${schools.length}`),
+    ...schools.map(resultRow)
+  );
+}
+async function showCampus(place) {
+  const ct = campusText[lang];
+  picked = null; following = null;
+  focusZone = { lon: place.lon, lat: place.lat, radiusM: 400, color: place.kind === 'university' ? '#2c7a5b' : '#d9822b' };
+  updateSelection(performance.now());
+  focusAt(place.lon, place.lat, 15.8);
+  const tag = place.kind === 'university' ? ct.uniTag : ct.schoolTag;
+  const tagCol = place.kind === 'university' ? '#2c7a5b' : '#d9822b';
+  const body = el('div', '');
+  open({ type: 'campus', id: place.key }, head(place.label, tag, tagCol), saveButton(place), el('p', 'soft', ct.walkRadius), body);
+
+  // Live verdict from traffic slowdowns, Tramvia 3.2.1 works and Florence weather
+  const tf = trafficData?.features || [];
+  const slowNear = tf.filter(f => f.geometry?.type !== 'LineString' && !f.properties?.roadwork && typeof f.geometry?.coordinates?.[0] === 'number' && distanceTo(place, f.geometry.coordinates) <= 550).length;
+  const worksNear = tf.filter(f => f.properties?.roadwork && typeof f.geometry?.coordinates?.[0] === 'number' && distanceTo(place, f.geometry.coordinates) <= 550).length;
+  const verdict = campusVerdict(slowNear, worksNear, conditions.weather, lang);
+  body.append(el('p', 'big ' + verdict.level, verdict.text));
+
+  // Active live lines nearby & direct station links
+  const allVehicles = [...fleet.values()].map(o => o.v);
+  const { lines, stationLinks } = nearbyLiveLines(place, allVehicles, STATIONS);
+  body.append(el('h3', '', ct.liveNearby));
+  if (!lines.length) body.append(el('p', 'soft', ct.noLive));
+  else {
+    const row = el('div', 'meta');
+    for (const l of lines) {
+      const b = btn(`${l.line} · ${l.d} m`, () => showVehicle(l.id), 'badge');
+      row.append(b);
+    }
+    body.append(row);
+  }
+  if (stationLinks.length) {
+    body.append(el('h3', '', ct.stationLinks));
+    for (const [sname, lns] of stationLinks) body.append(el('p', 'soft', `${sname}: ${lns.join(', ')}`));
+  }
+
+  // Nearest bus & tram stops (<= 400 m)
+  const nearStops = stops
+    .map(s => ({ s, d: Math.round(distanceTo(place, [s.lon, s.lat])) }))
+    .filter(x => x.d <= 400)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6);
+  body.append(el('h3', '', ct.nearbyStops));
+  if (!nearStops.length) body.append(el('p', 'soft', ct.noStops));
+  else for (const { s, d } of nearStops) {
+    const mins = Math.max(1, Math.round(d / 75));
+    body.append(btn(`${s.label} · ${d} m (${t.walkMin(mins)})`, () => { focusAt(s.lon, s.lat); showStop(s.id, s.label); }, 'road-item'));
+  }
+
+  // Official bike-sharing bays nearby (<= 450 m)
+  const bdata = await ensureBikes();
+  if (!body.isConnected) return;
+  body.append(el('h3', '', ct.bikeBays));
+  const nearHubs = (bdata?.features || [])
+    .filter(f => f.properties?.kind === 'hub')
+    .map(f => ({ id: f.properties.id, address: f.properties.address, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], d: Math.round(distanceTo(place, f.geometry.coordinates)) }))
+    .filter(x => x.d <= 450)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 4);
+  if (!nearHubs.length) body.append(el('p', 'soft', ct.noBikeBays));
+  else for (const h of nearHubs) {
+    body.append(btn(`${h.address} · ${h.d} m`, () => { if (!showBikes) toggleBikes(false); showBikeHub(h); }, 'road-item'));
+  }
 }
 function nearMePanel() {
   if (!ready) return toast(t.wait);
@@ -1478,6 +1631,10 @@ $('traffic').onclick = () => {
   if (ready) {
     map.setLayoutProperty('traffic-ribbon','visibility',vis);
   }
+  if (showBikes) {
+    const bh = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['bike-hubs'] })[0];
+    if (bh) return showBikeHub({ id: bh.properties.id, address: bh.properties.address, lon: bh.geometry.coordinates[0], lat: bh.geometry.coordinates[1] });
+  }
   if (showTraffic) {
     loadTraffic();
     if (sheet?.type!=='traffic') {
@@ -1505,6 +1662,10 @@ map.on('click', e => {
       if (h.work) { if (showTraffic) return trafficPanel(h.work); continue; }
       return showVehicle(h.id);
     }
+  }
+  if (showBikes) {
+    const bh = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['bike-hubs'] })[0];
+    if (bh) return showBikeHub({ id: bh.properties.id, address: bh.properties.address, lon: bh.geometry.coordinates[0], lat: bh.geometry.coordinates[1] });
   }
   if (showTraffic) {
     const hit=map.queryRenderedFeatures([[x-5,y-5],[x+5,y+5]],{layers:['traffic-ribbon']})[0];

@@ -235,6 +235,7 @@ export class Feeds {
     this.loop('Peretola METAR',900,()=>this.city.loadAirport());
     this.loop('city weather', 900, () => this.city.loadWeather());
     this.loop('city roadworks', 7200, () => this.city.loadRoadworks());
+    this.loop('city bikes', 24 * 3600, () => this.city.loadBikes());
   }
   async loadBusNames() { const [d, note] = await this.timetable('bus', this.c.bus.static, file => this.readBuses(file)); this.bus.data = d;
     let missing=0;

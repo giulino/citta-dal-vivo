@@ -73,6 +73,7 @@ export class CityContext {
     this.memoryDirty = false;
     this.lastMemorySave = 0;
     this.roadworks = [];          // [{ lat, lon, title }] from Comune di Firenze open data
+    this.bikes = { hubs: [], lanes: [] }; // official Comune di Firenze bike-sharing bays & cycle lanes (CC BY 4.0)
     this.weather = { rainMm: 0, code: 0, speedFactor: 1, dwellAdd: 0, label: 'clear', at: 0 };
     this.reports = null;          // optional Reports instance for live rider warnings
   }
@@ -259,6 +260,78 @@ export class CityContext {
   nearbyRoadwork(lon, lat) {
     for (const rw of this.roadworks) if (dist([lon, lat], [rw.lon, rw.lat]) <= 180) return rw;
     return null;
+  }
+
+  // Official Comune di Firenze bike-sharing parking bays (id=6558) and cycling lanes (id=6428), CC BY 4.0.
+  async loadBikes(fetchFn = fetch) {
+    const file = join(this.c.cacheDir, 'florence-bikes.json'), part = file + '.part';
+    const ageH = await stat(file).then(s => (Date.now() - s.mtimeMs) / 36e5, () => Infinity);
+    if (ageH < 24) {
+      try {
+        const cached = JSON.parse(await readFile(file, 'utf8'));
+        if (Array.isArray(cached?.hubs) && Array.isArray(cached?.lanes)) {
+          this.bikes = cached;
+          return `${cached.hubs.length} bike-sharing bays, ${cached.lanes.length} cycle lanes (cached)`;
+        }
+      } catch {}
+    }
+    const hubsUrl = 'https://data.comune.fi.it/datastore/download.php?id=6558&type=99&format=url&file_format=geojson&file_id=23073';
+    const lanesUrl = 'https://data.comune.fi.it/datastore/download.php?id=6428&type=99&format=url&file_format=geojson&file_id=23084';
+    const [w, s, e, n] = this.c.bbox;
+    const inBox = (lon, lat) => Number.isFinite(lon) && Number.isFinite(lat) && lon >= w && lon <= e && lat >= s && lat <= n;
+    try {
+      const [rh, rl] = await Promise.all([
+        fetchFn(hubsUrl, { headers: { 'User-Agent': this.c.userAgent }, signal: AbortSignal.timeout(15000) }),
+        fetchFn(lanesUrl, { headers: { 'User-Agent': this.c.userAgent }, signal: AbortSignal.timeout(15000) })
+      ]);
+      if (!rh.ok) throw new Error('hubs HTTP ' + rh.status);
+      if (!rl.ok) throw new Error('lanes HTTP ' + rl.status);
+      const [jh, jl] = await Promise.all([rh.json(), rl.json()]);
+      if (!Array.isArray(jh?.features) || !Array.isArray(jl?.features)) throw new Error('invalid bike GeoJSON');
+      const hubs = [];
+      for (const f of jh.features) {
+        const c = f?.geometry?.type === 'Point' ? f.geometry.coordinates : null;
+        if (!c || !inBox(c[0], c[1])) continue;
+        const addr = String(f.properties?.indirizzo || f.properties?.nome || 'Bike sharing').trim().slice(0, 90);
+        hubs.push({ id: String(f.properties?.id ?? hubs.length), lon: +c[0].toFixed(5), lat: +c[1].toFixed(5), address: addr });
+      }
+      const lanes = [];
+      for (const f of jl.features) {
+        const g = f?.geometry;
+        const segs = g?.type === 'MultiLineString' ? g.coordinates : g?.type === 'LineString' ? [g.coordinates] : [];
+        for (const seg of segs) {
+          if (!Array.isArray(seg) || seg.length < 2) continue;
+          const pts = seg.filter(p => inBox(p?.[0], p?.[1])).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]);
+          if (pts.length >= 2) lanes.push(pts);
+        }
+      }
+      if (!hubs.length) throw new Error('no bike-sharing hubs within bounds');
+      const data = { hubs, lanes };
+      await mkdir(this.c.cacheDir, { recursive: true });
+      await writeFile(part, JSON.stringify(data));
+      await rename(part, file);
+      this.bikes = data;
+      return `${hubs.length} bike-sharing bays, ${lanes.length} cycle lanes`;
+    } catch (err) {
+      await rm(part, { force: true }).catch(() => {});
+      if (ageH < Infinity) {
+        try {
+          const cached = JSON.parse(await readFile(file, 'utf8'));
+          if (Array.isArray(cached?.hubs)) { this.bikes = cached; return `${cached.hubs.length} bike-sharing bays (stale)`; }
+        } catch {}
+      }
+      throw err;
+    }
+  }
+  bikesGeoJSON() {
+    const features = [];
+    for (const pts of this.bikes.lanes) {
+      features.push({ type: 'Feature', properties: { kind: 'lane' }, geometry: { type: 'LineString', coordinates: pts } });
+    }
+    for (const h of this.bikes.hubs) {
+      features.push({ type: 'Feature', properties: { kind: 'hub', id: h.id, address: h.address }, geometry: { type: 'Point', coordinates: [h.lon, h.lat] } });
+    }
+    return { type: 'FeatureCollection', features, hubs: this.bikes.hubs.length, lanes: this.bikes.lanes.length };
   }
 
   // Extract a sub-polyline [lon, lat][] along `path` between distances d0 and d1 (metres).
