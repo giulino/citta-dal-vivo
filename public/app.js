@@ -194,8 +194,8 @@ map.on('load', async () => {
     paint:{'line-color':'#334258','line-width':4,'line-dasharray':[2,1.6]}},under);
   map.addLayer({ id: 'sel-halo', type: 'line', source: 'selection', filter: ['==', ['get', 'kind'], 'route'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 9, 'line-opacity': .96 } }, under);
   map.addLayer({ id: 'sel-route', type: 'line', source: 'selection', filter: ['==', ['get', 'kind'], 'route'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#faf4ff', 'line-width': 4.5, 'line-opacity': 1 } }, under);
-  map.addLayer({ id: 'sel-spread', type: 'fill', source: 'selection', filter: ['==', ['get', 'kind'], 'spread'], paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .16 } }, under);
-  map.addLayer({ id: 'sel-spread-ring', type: 'line', source: 'selection', filter: ['==', ['get', 'kind'], 'spread'], paint: { 'line-color': ['get', 'c'], 'line-width': 1.8, 'line-opacity': .55, 'line-dasharray': [3, 2] } }, under);
+  map.addLayer({ id: 'sel-spread', type: 'fill', source: 'selection', filter: ['==', ['get', 'kind'], 'spread'], paint: { 'fill-color': ['get', 'c'], 'fill-opacity': .20 } }, under);
+  map.addLayer({ id: 'sel-spread-ring', type: 'line', source: 'selection', filter: ['==', ['get', 'kind'], 'spread'], paint: { 'line-color': ['get', 'c'], 'line-width': 2.6, 'line-opacity': .85, 'line-dasharray': [3, 2] } }, under);
   map.addLayer({ id: 'sel-gps-link', type: 'line', source: 'selection', filter: ['==', ['get', 'kind'], 'gps-link'], paint: { 'line-color': ['get', 'c'], 'line-width': 2.2, 'line-dasharray': [2, 2], 'line-opacity': .75 } });
   map.addLayer({ id: 'sel-signals', type: 'circle', source: 'selection', filter: ['==', ['get', 'kind'], 'signal'], paint: { 'circle-radius': 4, 'circle-color': '#f5b83d', 'circle-stroke-color': '#12382e', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'sel-gps-dot', type: 'circle', source: 'selection', filter: ['==', ['get', 'kind'], 'gps-dot'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 2.5 } });
@@ -547,6 +547,12 @@ function sourceMarker(item,text,action) {
   const node = btn(text, e => { e.stopPropagation(); action(); },'source-marker');
   node.setAttribute('aria-label',item.label+' · '+(item.kind==='parking' ? cityText[lang].parking : cityText[lang].camera));
   sourceMarkers.push(new maplibregl.Marker({element:node}).setLngLat([item.lon,item.lat]).addTo(map));
+}
+function placeMarker(lon, lat, text, cls, action) {
+  if (!ready) return;
+  const node = btn(text, e => { e.stopPropagation(); if (action) action(); }, 'map-pin ' + cls);
+  node.setAttribute('aria-label', text);
+  sourceMarkers.push(new maplibregl.Marker({ element: node, anchor: 'bottom', offset: [0, -6] }).setLngLat([lon, lat]).addTo(map));
 }
 function open(state, ...kids) {
   dismissLegend();
@@ -1357,7 +1363,7 @@ function showBikeHub(hub) {
   const ct = campusText[lang];
   focusZone = { lon: hub.lon, lat: hub.lat, radiusM: 2000, color: '#1d9b72' };
   updateSelection(performance.now());
-  focusAt(hub.lon, hub.lat, 14.2);
+  focusAt(hub.lon, hub.lat, 14.3);
   const targets = bikeReachTargets(hub, STATIONS);
   const kids = [head(hub.address, 'Bike', '#127a58'), el('p', 'soft', ct.bikesReach)];
   if (targets.length) {
@@ -1372,6 +1378,15 @@ function showBikeHub(hub) {
   }
   kids.push(external(ct.bikesSource, 'https://dati.toscana.it/dataset/be9ee992-0126-4b8d-afd7-16da15bfda71'));
   open({ type: 'bikes', id: hub.id }, ...kids);
+  // Show clear pins on the map for the selected bike bay and top reachable destinations
+  placeMarker(hub.lon, hub.lat, '🚲 ' + hub.address.slice(0, 26), 'bike-main-pin');
+  for (const p of targets.slice(0, 5)) {
+    const mins = Math.max(1, Math.round(p.d / 200));
+    placeMarker(p.lon, p.lat, `${p.label.slice(0, 22)} · ${mins}m`, 'reach-pin', () => {
+      if (p.kind === 'station') { showStation(p.id); fly(STATIONS.find(s => s[0] === p.id)); }
+      else showCampus(p);
+    });
+  }
 }
 function campusDirectory() {
   const ct = campusText[lang];
@@ -1388,13 +1403,16 @@ function campusDirectory() {
 async function showCampus(place) {
   const ct = campusText[lang];
   picked = null; following = null;
-  focusZone = { lon: place.lon, lat: place.lat, radiusM: 400, color: place.kind === 'university' ? '#2c7a5b' : '#d9822b' };
+  focusZone = { lon: place.lon, lat: place.lat, radiusM: 400, color: place.kind === 'university' ? '#156348' : '#c86d1f' };
   updateSelection(performance.now());
-  focusAt(place.lon, place.lat, 15.8);
+  focusAt(place.lon, place.lat, 16.2);
   const tag = place.kind === 'university' ? ct.uniTag : ct.schoolTag;
-  const tagCol = place.kind === 'university' ? '#2c7a5b' : '#d9822b';
+  const tagCol = place.kind === 'university' ? '#156348' : '#c86d1f';
   const body = el('div', '');
   open({ type: 'campus', id: place.key }, head(place.label, tag, tagCol), saveButton(place), el('p', 'soft', ct.walkRadius), body);
+  // Pin the university or school prominently above 3D buildings so it's immediately visible
+  const icon = place.kind === 'university' ? '🎓 ' : '🏫 ';
+  placeMarker(place.lon, place.lat, icon + place.label, place.kind === 'university' ? 'campus-pin' : 'school-pin');
 
   // Live verdict from traffic slowdowns, Tramvia 3.2.1 works and Florence weather
   const tf = trafficData?.features || [];
@@ -1421,7 +1439,7 @@ async function showCampus(place) {
     for (const [sname, lns] of stationLinks) body.append(el('p', 'soft', `${sname}: ${lns.join(', ')}`));
   }
 
-  // Nearest bus & tram stops (<= 400 m)
+  // Nearest bus & tram stops (<= 400 m), also pinned clearly on the map
   const nearStops = stops
     .map(s => ({ s, d: Math.round(distanceTo(place, [s.lon, s.lat])) }))
     .filter(x => x.d <= 400)
@@ -1432,9 +1450,11 @@ async function showCampus(place) {
   else for (const { s, d } of nearStops) {
     const mins = Math.max(1, Math.round(d / 75));
     body.append(btn(`${s.label} · ${d} m (${t.walkMin(mins)})`, () => { focusAt(s.lon, s.lat); showStop(s.id, s.label); }, 'road-item'));
+    const prefix = s.mode === 'tram' ? '🚊 ' : '🚌 ';
+    placeMarker(s.lon, s.lat, `${prefix}${s.label.slice(0, 18)} · ${d}m`, s.mode === 'tram' ? 'tram-pin' : 'stop-pin', () => { focusAt(s.lon, s.lat); showStop(s.id, s.label); });
   }
 
-  // Official bike-sharing bays nearby (<= 450 m)
+  // Official bike-sharing bays nearby (<= 450 m), also pinned clearly on the map
   const bdata = await ensureBikes();
   if (!body.isConnected) return;
   body.append(el('h3', '', ct.bikeBays));
@@ -1447,6 +1467,7 @@ async function showCampus(place) {
   if (!nearHubs.length) body.append(el('p', 'soft', ct.noBikeBays));
   else for (const h of nearHubs) {
     body.append(btn(`${h.address} · ${h.d} m`, () => { if (!showBikes) toggleBikes(false); showBikeHub(h); }, 'road-item'));
+    placeMarker(h.lon, h.lat, `🚲 ${h.address.slice(0, 18)} · ${h.d}m`, 'bike-pin', () => { if (!showBikes) toggleBikes(false); showBikeHub(h); });
   }
 }
 function nearMePanel() {
