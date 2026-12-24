@@ -1363,7 +1363,6 @@ function showBikeHub(hub) {
   const ct = campusText[lang];
   focusZone = { lon: hub.lon, lat: hub.lat, radiusM: 2000, color: '#1d9b72' };
   updateSelection(performance.now());
-  focusAt(hub.lon, hub.lat, 14.3);
   const targets = bikeReachTargets(hub, STATIONS);
   const kids = [head(hub.address, 'Bike', '#127a58'), el('p', 'soft', ct.bikesReach)];
   if (targets.length) {
@@ -1378,6 +1377,7 @@ function showBikeHub(hub) {
   }
   kids.push(external(ct.bikesSource, 'https://dati.toscana.it/dataset/be9ee992-0126-4b8d-afd7-16da15bfda71'));
   open({ type: 'bikes', id: hub.id }, ...kids);
+  focusAt(hub.lon, hub.lat, 14.3);
   // Show clear pins on the map for the selected bike bay and top reachable destinations
   placeMarker(hub.lon, hub.lat, '🚲 ' + hub.address.slice(0, 26), 'bike-main-pin');
   for (const p of targets.slice(0, 5)) {
@@ -1405,11 +1405,11 @@ async function showCampus(place) {
   picked = null; following = null;
   focusZone = { lon: place.lon, lat: place.lat, radiusM: 400, color: place.kind === 'university' ? '#156348' : '#c86d1f' };
   updateSelection(performance.now());
-  focusAt(place.lon, place.lat, 16.2);
   const tag = place.kind === 'university' ? ct.uniTag : ct.schoolTag;
   const tagCol = place.kind === 'university' ? '#156348' : '#c86d1f';
   const body = el('div', '');
   open({ type: 'campus', id: place.key }, head(place.label, tag, tagCol), saveButton(place), el('p', 'soft', ct.walkRadius), body);
+  focusAt(place.lon, place.lat, 16.2);
   // Pin the university or school prominently above 3D buildings so it's immediately visible
   const icon = place.kind === 'university' ? '🎓 ' : '🏫 ';
   placeMarker(place.lon, place.lat, icon + place.label, place.kind === 'university' ? 'campus-pin' : 'school-pin');
@@ -1651,10 +1651,6 @@ $('traffic').onclick = () => {
   map.triggerRepaint();
   if (ready) {
     map.setLayoutProperty('traffic-ribbon','visibility',vis);
-  }
-  if (showBikes) {
-    const bh = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['bike-hubs'] })[0];
-    if (bh) return showBikeHub({ id: bh.properties.id, address: bh.properties.address, lon: bh.geometry.coordinates[0], lat: bh.geometry.coordinates[1] });
   }
   if (showTraffic) {
     loadTraffic();
