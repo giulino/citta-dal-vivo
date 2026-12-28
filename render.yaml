@@ -1,0 +1,31 @@
+# Render Blueprint — 1-click deploy for Città dal Vivo
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: citta-dal-vivo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    # Standard plan provides 2 GB RAM (needed for ~600 MB baseline + ~600 MB spike during bus GTFS load)
+    plan: standard
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: citta-dal-vivo-data
+      mountPath: /app/data
+      sizeGB: 2
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: CITY
+        value: firenze
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CONTACT
+        value: https://cittadalvivo.it
+      - key: CACHE_DIR
+        value: /app/data/cache
+      - key: REPORTS_FILE
+        value: /app/data/reports.json
+      - key: COMMUNITY_SECRET
+        generateValue: true

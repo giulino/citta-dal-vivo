@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a bug in the map, transit predictions, API, or mobile UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open cittadalvivo.it (or localhost:3000)
+        2. Tap / click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device / viewport
+      options:
+        - Smartphone (iOS Safari)
+        - Smartphone (Android Chrome)
+        - Desktop browser
+        - Server / API / Docker
+    validations:
+      required: true
+  - type: input
+    id: city
+    attributes:
+      label: City slug
+      placeholder: firenze
+      value: firenze
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (optional)
+      description: Paste any console errors or `/api/status` output (omit personal info).

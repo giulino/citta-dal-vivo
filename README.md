@@ -1,10 +1,15 @@
-# Città dal Vivo · Firenze
+# Città dal Vivo
 
-A free, non-profit, open-source live 3D map of Florence — buses, trams, Trenitalia and Italo trains, station boards, urban traffic, parking and citizen reports.
+[![CI](https://github.com/giulino/citta-dal-vivo/actions/workflows/ci.yml/badge.svg)](https://github.com/giulino/citta-dal-vivo/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Live site: **[cittadalvivo.it](https://cittadalvivo.it)** · License: **[MIT](LICENSE)**
+A free, non-profit, open-source live 3D civic map of public transit and urban life — buses, trams, trains, station boards, street traffic, parking, bikes, and citizen reports.
 
-> **Open-source note:** Florence is the first live city in this repository. Upcoming releases will modularize city configuration, feeds, and landmarks so anyone can run **Città dal Vivo** for their own city.
+- **Official live deployment:** **[cittadalvivo.it](https://cittadalvivo.it)** (flagship city: **Firenze**)
+- **Official repository:** **[github.com/giulino/citta-dal-vivo](https://github.com/giulino/citta-dal-vivo)**
+- **License:** **[MIT](LICENSE)** · **Governance:** [GOVERNANCE.md](GOVERNANCE.md) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · **Security:** [SECURITY.md](SECURITY.md)
+
+> **Build on top of Città dal Vivo:** This repository is the official upstream project maintained by `@giulino`. Anyone is welcome to self-host it, add their own city under [`cities/`](cities/README.md), or build extensions and forks on top of it under the MIT License (see [GOVERNANCE.md](GOVERNANCE.md) for brand & attribution rules).
 
 ## Run it locally
 
@@ -16,9 +21,18 @@ npm run check
 npm start
 ```
 
-Then open http://localhost:3000 (privacy & data sources page at `/privacy`, health check at `/health`). `npm run check` tests every feed at the same time and says how fresh each one is. The first run takes about 7 minutes, because the regional server sends the 190 MB bus timetable slowly. After that a saved copy in `data/cache` is used for 12 hours.
+Then open http://localhost:3000 (privacy & data sources at `/privacy`, health check at `/health`, active city metadata at `/api/city-config`). `npm run check` tests every feed at the same time and says how fresh each one is. The first run takes about 7 minutes, because the regional server sends the 190 MB bus timetable slowly. After that a saved copy in `data/cache` is used for 12 hours.
 
-See [.env.example](.env.example) for environment variables (`CONTACT`, `TRUST_PROXY`, `COMMUNITY_SECRET`, `CACHE_DIR`).
+See [.env.example](.env.example) for environment variables (`CITY`, `CONTACT`, `TRUST_PROXY`, `COMMUNITY_SECRET`, `CACHE_DIR`).
+
+## Add your own city
+
+City-specific metadata, bounds, stations, landmarks, feature flags, and transit feeds live in [`cities/<slug>/city.json`](cities/README.md) (default: [`cities/firenze/city.json`](cities/firenze/city.json)).
+
+1. Copy [`cities/_template/`](cities/_template/city.json) to `cities/<your-city>/`.
+2. Configure your open-data GTFS / GTFS-RT feeds and attributions.
+3. Run `CITY=<your-city> npm test && CITY=<your-city> npm start`.
+4. Open a PR using the **Add a New City** template!
 
 ## Explore Florence
 
@@ -84,30 +98,36 @@ If live delays stop for 5 minutes, trains fall back to the timetable and the app
 
 ## Put it online
 
-### Option A: Cloudflare Workers + Containers (used by `cittadalvivo.it`)
+The server is 100% standard Node.js + Docker with zero vendor lock-in. Give it **2 GB of RAM** (~600 MB baseline + ~600 MB spike for ~10 s while reading the bus GTFS) and mount a persistent disk at `/app/data` so timetables, punctuality replay history, and `community.sqlite` survive restarts.
 
-Static assets (`public/`) are served from Cloudflare's edge CDN, while `/api/*` and `/health` route to a singleton Cloudflare Container (`standard-1`, 4 GiB RAM) running `Dockerfile` via [worker.js](worker.js) and [wrangler.jsonc](wrangler.jsonc). A Cron Trigger (`*/5 * * * *`) keeps the container warm so the GTFS timetable stays loaded.
+### Option A: Render (1-click Blueprint from GitHub)
 
-1. Ensure Docker is running and you are authenticated with Cloudflare (`npx wrangler login`).
-2. Set your production secret once:
-   ```bash
-   npx wrangler secret put COMMUNITY_SECRET
-   ```
-3. Deploy:
-   ```bash
-   npm run deploy
-   ```
-4. Attach your custom domain in `wrangler.jsonc` or the Cloudflare Dashboard (**Workers & Pages → Settings → Domains & Routes**) and verify `/api/status`.
+This repository includes [`render.yaml`](render.yaml) preconfigured for Frankfurt (EU), 2 GB RAM (`standard` plan), a persistent `/app/data` disk, `/health` checks, `TRUST_PROXY=1`, and an auto-generated `COMMUNITY_SECRET`.
 
-> **Persistence note:** Container local disk on Cloudflare Containers is ephemeral across rollouts/restarts. Timetables re-download automatically; durable D1/R2 sync for community reports is planned in an upcoming release.
+1. On [Render](https://dashboard.render.com), click **New → Blueprint** and connect `giulino/citta-dal-vivo` (or your fork).
+2. Add your custom domain (e.g. `cittadalvivo.it` / `www.cittadalvivo.it`) in Render → **Settings → Custom Domains** and point Cloudflare DNS to Render.
+3. Verify `/health` and `/api/status`.
 
-### Option B: Docker host (VPS, Render, Fly.io, Railway)
+### Option B: Self-host on any VPS with Docker Compose (~€4/mo, e.g. Hetzner)
 
-1. Build and run the included `Dockerfile` (Node 24 LTS).
-2. Set `CONTACT` to your email or website so feed owners can reach you.
-3. Set `TRUST_PROXY=1` behind a reverse proxy and set a random `COMMUNITY_SECRET`.
-4. Mount a persistent disk at `/app/data` (recommended: 2 GB RAM, ~600 MB baseline + ~600 MB during bus timetable parsing).
-5. Check `/api/status` and `/health` on your site.
+```bash
+cp .env.example .env   # set CONTACT and COMMUNITY_SECRET
+docker compose up -d --build
+```
+
+Put Cloudflare (free tier) or Caddy/Nginx in front for HTTPS and caching.
+
+### Option C: Cloudflare Workers + Containers (optional)
+
+Static assets (`public/`) are served from Cloudflare's edge CDN, while `/api/*` and `/health` route to a singleton Cloudflare Container (`standard-1`, 4 GiB RAM) running `Dockerfile` via [worker.js](worker.js) and [wrangler.jsonc](wrangler.jsonc). Requires the Cloudflare Workers Paid plan.
+
+```bash
+npx wrangler login
+npx wrangler secret put COMMUNITY_SECRET
+npm run deploy
+```
+
+> **Persistence note:** Container local disk on Cloudflare Containers is ephemeral across rollouts/restarts. Timetables re-download automatically; durable D1/R2 sync is planned for future releases.
 
 ## Before you launch
 

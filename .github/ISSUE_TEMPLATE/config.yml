@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security & Privacy Vulnerability
+    url: https://github.com/giulino/citta-dal-vivo/security/advisories/new
+    about: Report security or privacy issues privately via GitHub Security Advisories.
+  - name: Governance & Fork Guidelines
+    url: https://github.com/giulino/citta-dal-vivo/blob/main/GOVERNANCE.md
+    about: Read how the official project works and how to build on top of Città dal Vivo.

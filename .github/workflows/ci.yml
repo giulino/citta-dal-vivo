@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Validate all city configs
+        run: |
+          node --input-type=module -e "
+            import { listCities, loadCityConfig } from './city-config.js';
+            const cities = listCities();
+            if (!cities.length) throw new Error('No cities found');
+            for (const id of cities) {
+              const c = loadCityConfig(id);
+              console.log('Validated city:', c.id, '(' + c.name + ')');
+            }
+          "
+
+  docker:
+    name: Docker build check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t citta-dal-vivo:ci .

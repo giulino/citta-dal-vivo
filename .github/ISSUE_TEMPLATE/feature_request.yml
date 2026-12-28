@@ -1,0 +1,23 @@
+name: Feature or Extension Proposal
+description: Propose a new feature, data layer, or improvement to Città dal Vivo
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or civic need does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the UX, API, or module design. Mention whether it should be city-specific (optional) or part of the core engine.
+    validations:
+      required: true
+  - type: textarea
+    id: open_data
+    attributes:
+      label: Open-data sources & privacy impact (if applicable)
+      description: List any external APIs, licences, or privacy considerations.

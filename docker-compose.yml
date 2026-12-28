@@ -1,0 +1,30 @@
+# Self-hosting with Docker Compose (VPS, Hetzner, DigitalOcean, home server)
+# Usage:
+#   cp .env.example .env   # edit CONTACT and COMMUNITY_SECRET
+#   docker compose up -d --build
+services:
+  citta-dal-vivo:
+    build: .
+    container_name: citta-dal-vivo
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      CITY: "${CITY:-firenze}"
+      CONTACT: "${CONTACT:-https://cittadalvivo.it}"
+      TRUST_PROXY: "${TRUST_PROXY:-1}"
+      COMMUNITY_SECRET: "${COMMUNITY_SECRET:-}"
+      CACHE_DIR: /app/data/cache
+      REPORTS_FILE: /app/data/reports.json
+    volumes:
+      - citta-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  citta-data:

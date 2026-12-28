@@ -1,0 +1,52 @@
+{
+  "id": "my-city",
+  "name": "My City",
+  "title": "My City Live",
+  "country": "IT",
+  "language": "it",
+  "timezone": "Europe/Rome",
+  "bbox": [11.20, 44.44, 11.45, 44.56],
+  "map": {
+    "center": [11.3426, 44.4949],
+    "zoomDesktop": 14.4,
+    "zoomMobile": 14.0,
+    "pitch": 58,
+    "bearing": 0,
+    "maxBounds": [[11.10, 44.38], [11.55, 44.62]]
+  },
+  "features": {
+    "monuments3d": false,
+    "trees3d": false,
+    "parking": false,
+    "roadworks": false,
+    "bikes": false,
+    "webcams": false,
+    "campuses": false,
+    "community": true
+  },
+  "stations": [
+    { "id": "centrale", "name": "Stazione Centrale", "lat": 44.5058, "lon": 11.3426, "radius": 500 }
+  ],
+  "landmarks": [
+    { "name": "Piazza Maggiore", "lon": 11.3430, "lat": 44.4938 }
+  ],
+  "feeds": {
+    "bus": {
+      "static": "https://example.org/gtfs/static.zip",
+      "positions": "https://example.org/gtfs-rt/vehicle-positions.pb",
+      "positionsAlt": null,
+      "updates": "https://example.org/gtfs-rt/trip-updates.pb",
+      "updatesAlt": null,
+      "alerts": "https://example.org/gtfs-rt/alerts.pb",
+      "everySec": 15,
+      "maxAgeSec": 600,
+      "offRouteM": 60
+    },
+    "flixbus": null,
+    "scheduled": []
+  },
+  "attributions": [
+    { "name": "OpenStreetMap contributors / OpenFreeMap", "license": "ODbL" },
+    { "name": "Local Transit Agency Open Data", "license": "CC BY 4.0" }
+  ]
+}

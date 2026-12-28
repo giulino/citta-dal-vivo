@@ -1,0 +1,32 @@
+name: Add a New City
+description: Propose or contribute a new city under cities/<slug>/
+title: "[City]: "
+labels: ["new-city"]
+body:
+  - type: input
+    id: city_name
+    attributes:
+      label: City name and slug
+      placeholder: "Bologna (cities/bologna/)"
+    validations:
+      required: true
+  - type: textarea
+    id: feeds
+    attributes:
+      label: Open-data transit feeds (GTFS & GTFS-Realtime)
+      description: Provide direct links to official static GTFS and GTFS-RT feeds (vehicle positions, trip updates, alerts).
+    validations:
+      required: true
+  - type: textarea
+    id: licences
+    attributes:
+      label: Data licences & attribution requirements
+      description: Confirm each feed's licence (e.g. CC BY 4.0, IODL 2.0, ODbL) and whether non-profit / public display is permitted.
+    validations:
+      required: true
+  - type: checkboxes
+    id: maintainer
+    attributes:
+      label: Maintenance
+      options:
+        - label: I am willing to help maintain `cities/<slug>/city.json` when timetables renew

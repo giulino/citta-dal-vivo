@@ -1,0 +1,98 @@
+{
+  "id": "firenze",
+  "name": "Firenze",
+  "title": "Firenze Live",
+  "country": "IT",
+  "language": "it",
+  "timezone": "Europe/Rome",
+  "bbox": [11.05, 43.68, 11.5, 43.9],
+  "map": {
+    "center": [11.2545, 43.7738],
+    "zoomDesktop": 14.6,
+    "zoomMobile": 14.2,
+    "pitch": 58,
+    "bearing": -18,
+    "maxBounds": [[10.9, 43.6], [11.65, 43.98]]
+  },
+  "features": {
+    "monuments3d": true,
+    "trees3d": true,
+    "parking": true,
+    "roadworks": true,
+    "bikes": true,
+    "webcams": true,
+    "campuses": true,
+    "community": true
+  },
+  "stations": [
+    { "id": "smn", "name": "Santa Maria Novella", "lat": 43.7765, "lon": 11.2480, "radius": 500 },
+    { "id": "campo-di-marte", "name": "Campo di Marte", "lat": 43.7775, "lon": 11.2765, "radius": 500 },
+    { "id": "rifredi", "name": "Rifredi", "lat": 43.8003, "lon": 11.2363, "radius": 500 }
+  ],
+  "landmarks": [
+    { "name": "Campanile di Giotto", "lon": 11.255695, "lat": 43.77285 },
+    { "name": "Battistero di San Giovanni", "lon": 11.255055, "lat": 43.773145 },
+    { "name": "Basilica di Santa Maria Novella", "lon": 11.24937, "lat": 43.77462 },
+    { "name": "Duomo", "lon": 11.25625, "lat": 43.77313 },
+    { "name": "Ponte Vecchio", "lon": 11.2531, "lat": 43.7680 },
+    { "name": "Palazzo Vecchio", "lon": 11.2562, "lat": 43.7693 },
+    { "name": "Palazzo Pitti", "lon": 11.2500, "lat": 43.7652 },
+    { "name": "Santa Croce", "lon": 11.2627, "lat": 43.7684 },
+    { "name": "Piazzale Michelangelo", "lon": 11.2651, "lat": 43.7629 },
+    { "name": "Stadio Artemio Franchi", "lon": 11.28274, "lat": 43.78078 },
+    { "name": "Fortezza da Basso", "lon": 11.2496, "lat": 43.7817 }
+  ],
+  "feeds": {
+    "bus": {
+      "static": "https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs",
+      "positions": "https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs-rt/vehicle-positions",
+      "positionsAlt": "https://proxy.busone.app/toscana/gtfs-rt/vehicle-positions.pb",
+      "updates": "https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs-rt/trip-updates",
+      "updatesAlt": "https://proxy.busone.app/toscana/gtfs-rt/trip-updates.pb",
+      "alerts": "https://regionetoscana.smartregion.toscana.it/mobility/artifacts/gtfs-rt/alerts",
+      "everySec": 15,
+      "maxAgeSec": 600,
+      "offRouteM": 60
+    },
+    "flixbus": {
+      "positions": "https://proxy.busone.app/flixbus/gtfs-rt/vehicle-positions.pb",
+      "updates": "https://proxy.busone.app/flixbus/gtfs-rt/trip-updates.pb",
+      "everySec": 30,
+      "maxAgeSec": 600
+    },
+    "scheduled": [
+      {
+        "id": "tram",
+        "mode": "tram",
+        "operator": "GEST",
+        "everySec": 0,
+        "tracks": "tram-tracks.json",
+        "catalog": "https://dati.toscana.it/api/3/action/package_show?id=rt-oraritb",
+        "static": "https://dati.toscana.it/dataset/8bb8f8fe-fe7d-41d0-90dc-49f2456180d1/resource/1f62d551-65f4-49f8-9a99-e19b02077be3/download/gest.gtfs"
+      },
+      {
+        "id": "trenitalia",
+        "mode": "train",
+        "operator": "Trenitalia",
+        "everySec": 30,
+        "static": "https://proxy.busone.app/trenitalia/gtfs.zip",
+        "updates": "https://proxy.busone.app/trenitalia/gtfs-rt/trip-updates.pb"
+      },
+      {
+        "id": "italo",
+        "mode": "train",
+        "operator": "Italo",
+        "everySec": 30,
+        "static": "https://proxy.busone.app/italo/gtfs.zip",
+        "updates": "https://proxy.busone.app/italo/gtfs-rt/trip-updates.pb"
+      }
+    ]
+  },
+  "attributions": [
+    { "name": "OpenStreetMap contributors / OpenFreeMap", "license": "ODbL" },
+    { "name": "Regione Toscana Open Data", "license": "CC BY" },
+    { "name": "Comune di Firenze (cantieri, alberi, parcheggi, ciclabili)", "license": "CC BY 4.0" },
+    { "name": "BusOne (Trenitalia, Italo, FlixBus, Toscana mirror)", "url": "https://busone.app" },
+    { "name": "Open-Meteo & NOAA Aviation Weather (LIRQ)" }
+  ]
+}

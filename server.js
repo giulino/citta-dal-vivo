@@ -238,8 +238,9 @@ export function createApp(feeds, reports, communityArg) {
       if (al) return send(req, res, 200, feeds.noticesFresh() ? (feeds.bus.alerts.get(al[1]) || []).slice(0, 3) : []);
       const pa = /^\/api\/path\/([\w:.%-]{1,120})$/.exec(p);
       if (pa) { let id; try { id = decodeURIComponent(pa[1]); } catch { return send(req, res, 400, { error: 'invalid path' }); } const v = feeds.path(id); return v ? send(req, res, 200, v, 'application/json', 'public, max-age=3600') : send(req, res, 404, { error: 'not found' }); }
+      if (p === '/api/city-config') return send(req, res, 200, feeds.c.city || config.city, 'application/json', 'public, max-age=300');
       if (p === '/api/status') return send(req, res, 200, feeds.status);
-      const st = /^\/api\/stations\/([\w-]+)$/.exec(p), station = st && config.stations.find(s => s.id === st[1]);
+      const st = /^\/api\/stations\/([\w-]+)$/.exec(p), station = st && (feeds.c.stations || config.stations).find(s => s.id === st[1]);
       if (station) return send(req, res, 200, cached(p, 10000, () => ({ now: Date.now() / 1000, station: station.name, trains: feeds.board(station) })));
       const rel = p === '/' ? 'index.html' : p === '/privacy' ? 'privacy.html' : p;
       const file = normalize(join(root, rel));
