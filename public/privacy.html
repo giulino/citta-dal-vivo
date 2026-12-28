@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Privacy e fonti dati · Città dal Vivo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700;800&display=swap">
+<style>
+  :root{color-scheme:dark;--bg:#0b0b0f;--card:#14141a;--line:rgba(255,255,255,.12);--ink:#f5f4f0;--soft:#b6b2a9;--accent:#ff334d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.6 Figtree,system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+  main{max-width:720px;margin:0 auto}
+  a{color:#93c5fd;text-underline-offset:3px}
+  .back{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:#fff;text-decoration:none;font-weight:700;min-height:44px}
+  .back:hover{background:#1e1e27}
+  h1{font-size:28px;line-height:1.15;margin:18px 0 8px;letter-spacing:-.02em}
+  h2{font-size:18px;margin:26px 0 8px}
+  p,li{color:var(--soft)}
+  strong{color:var(--ink)}
+  ul{padding-left:20px}
+  li{margin:6px 0}
+  .callout{background:rgba(213,9,44,.14);border:1px solid rgba(255,51,77,.35);border-radius:14px;padding:14px 16px;margin:18px 0}
+  .callout p{margin:0;color:var(--ink)}
+  footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← Torna alla mappa</a>
+  <h1>Privacy e fonti dati</h1>
+  <p><strong>Città dal Vivo</strong> (<a href="https://cittadalvivo.it">cittadalvivo.it</a>) è un progetto gratuito, non profit e open source (<a href="https://github.com/giulino/citta-dal-vivo" target="_blank" rel="noopener">licenza MIT</a>) dedicato alla mobilità urbana di Firenze.</p>
+
+  <div class="callout">
+    <p><strong>Emergenze:</strong> le segnalazioni sulla mappa provengono da cittadini e non sostituiscono i servizi di soccorso. In caso di pericolo chiama sempre il <strong>112</strong>.</p>
+  </div>
+
+  <h2>Dati personali e cookie</h2>
+  <ul>
+    <li><strong>Nessun account o profilazione:</strong> l'app non richiede registrazione, non raccoglie nomi, email o numeri di telefono e non contiene pubblicità o tracker di terze parti.</li>
+    <li><strong>Cookie tecnico per segnalazioni:</strong> solo se invii una segnalazione o un commento viene impostato un cookie anonimo (<code>fl_guest</code>, <code>HttpOnly</code>, <code>SameSite=Lax</code>, durata 30 giorni, limitato a <code>/api/community</code>) per collegare i tuoi invii ed evitare duplicati.</li>
+    <li><strong>Indirizzi IP:</strong> l'indirizzo IP viene trasformato in un hash crittografico non reversibile (con chiave lato server) usato esclusivamente per prevenire spam, abusi e conferme duplicate.</li>
+    <li><strong>Memoria del browser:</strong> preferiti, promemoria e ricerche recenti restano esclusivamente sul tuo dispositivo (<code>localStorage</code>) e non vengono inviati al server.</li>
+  </ul>
+
+  <h2>Servizi di terze parti caricati dal browser</h2>
+  <p>Per mostrare la mappa 3D e i caratteri, il browser effettua richieste dirette a:</p>
+  <ul>
+    <li><strong>OpenFreeMap</strong> (tasselli vettoriali basati su OpenStreetMap)</li>
+    <li><strong>jsDelivr</strong> (libreria MapLibre GL JS)</li>
+    <li><strong>Google Fonts</strong> (carattere Figtree)</li>
+    <li><strong>EOX Cloudless</strong> (solo se attivi manualmente la vista satellitare)</li>
+  </ul>
+  <p>Questi fornitori ricevono tecnicamente il tuo indirizzo IP al momento del caricamento delle risorse.</p>
+
+  <h2>Fonti dei dati aperti</h2>
+  <ul>
+    <li><strong>Autobus e tramvia:</strong> Regione Toscana Open Data (CC BY) e mirror live BusOne Toscana; cantieri Tramvia 3.2.1, alberi pubblici, parcheggi e piste ciclabili dal Comune di Firenze (CC BY 4.0).</li>
+    <li><strong>Treni e bus intercity:</strong> feed BusOne (Trenitalia, Italo, FlixBus).</li>
+    <li><strong>Meteo e visibilità:</strong> Open-Meteo e NOAA Aviation Weather Center (stazione LIRQ Firenze Peretola).</li>
+    <li><strong>Cartografia:</strong> © OpenStreetMap contributors, OpenFreeMap.</li>
+  </ul>
+
+  <footer>
+    Codice sorgente aperto su <a href="https://github.com/giulino/citta-dal-vivo" target="_blank" rel="noopener">github.com/giulino/citta-dal-vivo</a>.
+  </footer>
+</main>
+</body>
+</html>

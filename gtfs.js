@@ -90,7 +90,7 @@ async function* rowsOf(entry) {
   }
 }
 // Version for buses: names, stops and the street route of every trip that enters the area.
-// Retain the origin and validated long legs only. The region's stop_times
+// Index local departures as flat trip/time pairs. The region’s stop_times
 // file can contain millions of rows and is not necessarily sorted.
 function departureSeconds(value) {
   const m=/^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(value||'');
@@ -116,12 +116,22 @@ function collectLongLegs(trip,calls,out,paths) {
   }
 }
 export async function loadBusTimetable(buf, bbox) {
-  const out = { trips: {}, routes: {}, stops: {}, shapes: {}, tripsRead: 0, noShape: 0 };
+  const out = { trips: {}, routes: {}, stops: {}, shapes: {}, tripsRead: 0, noShape: 0,
+    services: Object.create(null), calls: Object.create(null), tripIds: [], invalidCalls: 0 };
   const inside = (lon, lat) => lon > bbox[0] && lon < bbox[2] && lat > bbox[1] && lat < bbox[3];
   const groups = new Map();
   for (const e of new AdmZip(buf).getEntries()) { const i = e.entryName.lastIndexOf('/') + 1, d = e.entryName.slice(0, i); if (!groups.has(d)) groups.set(d, {}); groups.get(d)[e.entryName.slice(i)] = e; }
   for (const f of groups.values()) {
     if (!f['routes.txt'] || !f['trips.txt']) continue;
+    const service = id => out.services[id] ??= {add:[], del:[]};
+    const weekdays=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+    if (f['calendar.txt']) for await (const c of rowsOf(f['calendar.txt'])) {
+      Object.assign(service(c.service_id), {start:c.start_date,end:c.end_date,week:weekdays.map(k=>c[k]==='1')});
+    }
+    if (f['calendar_dates.txt']) for await (const c of rowsOf(f['calendar_dates.txt'])) {
+      if (c.exception_type==='1' || c.exception_type==='2')
+        service(c.service_id)[c.exception_type==='1'?'add':'del'].push(c.date);
+    }
     for await (const r of rowsOf(f['routes.txt'])) out.routes[r.route_id] = r.route_short_name || r.route_long_name;
     // All stops, also outside the area: a bus on its way out still needs the times of the stops ahead of it.
     if (f['stops.txt']) for await (const s of rowsOf(f['stops.txt'])) out.stops[s.stop_id] = { name: s.stop_name, at: [+s.stop_lon, +s.stop_lat] };
@@ -140,7 +150,10 @@ export async function loadBusTimetable(buf, bbox) {
       out.tripsRead++;
       if (!known.has(t.shape_id)) out.noShape++; else if (!here.has(t.shape_id)) continue;
       out.trips[t.trip_id] = [t.route_id, t.trip_headsign, t.shape_id];
-      localTrips.set(t.trip_id,out.trips[t.trip_id]);
+      const trip = out.trips[t.trip_id];
+      trip[5] = t.service_id;
+      trip.index = out.tripIds.push(t.trip_id)-1;
+      localTrips.set(t.trip_id,trip);
     }
     // Buffer one trip. Repeated blocks cannot guarantee consecutive stops.
     const seen=new Set(), paths=new Map();
@@ -159,6 +172,12 @@ export async function loadBusTimetable(buf, bbox) {
       if (!r.stop_sequence?.trim() || !Number.isSafeInteger(seq) || seq<0) {
         trip[3]=[-1,null,null];
         continue;
+      }
+      const stop = out.stops[r.stop_id];
+      if (stop && inside(...stop.at) && r.pickup_type!=='1') {
+        const at=departureSeconds(r.departure_time || r.arrival_time);
+        if (at===null) out.invalidCalls++;
+        else (out.calls[r.stop_id] ??= []).push(trip.index,at);
       }
       if (trip[4]!==null) calls.push({seq,id:r.stop_id,dep:r.departure_time,arr:r.arrival_time,
         d:r.shape_dist_traveled?.trim()?Number(r.shape_dist_traveled):NaN});
@@ -187,7 +206,10 @@ export function thin(p, tol = .5) {
   return p.filter((_, i) => keep[i]);
 }
 export function openBusTimetable(d) {
-  return { trips: new Map(Object.entries(d.trips).map(([id, [route, headsign, shape,origin,express]]) => [id, { route, headsign, shape, express, origin:origin?.[1] ? origin : null }])), routes: new Map(Object.entries(d.routes)), stops: new Map(Object.entries(d.stops)),
+  const services = new Map(Object.entries(d.services || {}).map(([id,s])=>
+    [id,{...s,add:new Set(s.add),del:new Set(s.del)}]));
+  return { services, calls:d.calls, tripIds:d.tripIds, invalidCalls:d.invalidCalls,
+    trips: new Map(Object.entries(d.trips).map(([id, [route, headsign, shape,origin,express,service]]) => [id, { route, headsign, shape, express, service, origin:origin?.[1] ? origin : null }])), routes: new Map(Object.entries(d.routes)), stops: new Map(Object.entries(d.stops)),
     paths: new Map(Object.entries(d.shapes).map(([id, p]) => [id, buildPath(p)])), tripsRead: d.tripsRead, noShape: d.noShape };
 }
 

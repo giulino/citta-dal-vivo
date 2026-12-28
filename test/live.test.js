@@ -67,7 +67,7 @@ test('downloads, bus names and web API work end to end', async () => {
     assert.equal((await post('/api/reports', { type: 'hack', lat: 43.77, lon: 11.25 })).status, 400);
     assert.equal((await post('/api/reports', null)).status, 400);
     const codes = []; for (let i = 0; i < 4; i++) codes.push((await post('/api/reports', { type: 'unsafe', lat: 43.77, lon: 11.25 })).status);
-    assert.deepEqual(codes, [201, 201, 201, 429]);
+    assert.deepEqual(codes, [201, 409, 409, 429]);
     assert.equal((await fetch(u + '/')).status, 200); assert.equal((await fetch(u + '/..%2fserver.js')).status, 404);
     assert.equal((await fetch(u + '/api/stations/smn')).status, 200);
   } finally { src.closeAllConnections(); src.close(); app.closeAllConnections(); app.close(); }
@@ -256,6 +256,8 @@ test('traffic lights, directional jams, rain and rider events shape live bus pre
   // Active rider warning near the bus slows its estimate and appears in `factors`
   const rep = new Reports({ ...config.reports, file: '/tmp/firenze-city-' + process.pid + '.json' }, config.bbox);
   rep.add({ type: 'delay', lat: 43.770, lon: 11.252 }, '9.9.9.9', now * 1000);
+  assert.equal(rep.current(now*1000).length,0);
+  rep.add({ type:'delay',lat:43.771,lon:11.252 },'8.8.8.8',now*1000);
   f.city.setReports(rep);
   f.get = async () => busFeed([['B1', 43.770, 11.251]], Math.floor(now - 60)); await f.loadBuses();
   const v = f.vehicles(now)[0];

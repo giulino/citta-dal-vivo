@@ -1,5 +1,9 @@
+import {historyStats} from './history-stats.js';
+import { calendarDate, stopRoutes } from './stop-routes.js';
 import { Replay } from './replay.js';
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,26 +12,61 @@ import { config } from './config.js';
 import { Feeds } from './feeds.js';
 import { classifyAlert } from './city.js';
 import { Reports } from './reports.js';
+import { Community } from './community.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
 
-export function createApp(feeds, reports) {
+function resolveCommunitySecret(cacheDir) {
+  if (process.env.COMMUNITY_SECRET) return process.env.COMMUNITY_SECRET;
+  const file = join(cacheDir, '.community-secret');
+  try {
+    const existing = readFileSync(file, 'utf8').trim();
+    if (existing.length >= 32) return existing;
+  } catch {}
+  const fresh = randomBytes(32).toString('hex');
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+    const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+    writeFileSync(tmp, fresh, { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch {}
+  return fresh;
+}
+
+function cookieValue(req, name) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(rest.join('='));
+  }
+  return null;
+}
+
+export function createApp(feeds, reports, communityArg) {
   feeds.city?.setReports(reports);
+  const ownsCommunity = !communityArg;
+  const community = communityArg || new Community({
+    dbPath: join(feeds.c.cacheDir, 'community.sqlite'),
+    photosDir: join(feeds.c.cacheDir, 'photos'),
+    bbox: feeds.c.bbox,
+    secret: resolveCommunitySecret(feeds.c.cacheDir)
+  });
   // Every visitor shares one calculation, so 10 or 10,000 people cost the feeds the same.
   const memo = new Map();
   const cached = (key, ms, fn) => { const m = memo.get(key); if (m && Date.now() - m.t < ms) return m.v; const v = fn(); memo.set(key, { t: Date.now(), v }); return v; };
-  const send = (req, res, status, body, type = 'application/json', cache = 'no-store') => {
+  const send = (req, res, status, body, type = 'application/json', cache = 'no-store', extraHeaders = {}) => {
     let b = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
-    const h = { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Encoding' };
-    if (b.length > 1000 && /gzip/.test(req.headers['accept-encoding'] || '')) { b = gzipSync(b); h['Content-Encoding'] = 'gzip'; }
+    const h = { 'Content-Type': type, 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Encoding', ...extraHeaders };
+    if (b.length > 1000 && !type.startsWith('image/') && /gzip/.test(req.headers['accept-encoding'] || '')) { b = gzipSync(b); h['Content-Encoding'] = 'gzip'; }
     res.writeHead(status, h).end(b);
   };
   // TRUST_PROXY=1 on hosts such as Render or Fly, which add the visitor's address as the last entry.
   const ip = req => process.env.TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || 'x' : req.socket.remoteAddress || 'x';
-  const read = req => new Promise((ok, no) => { let s = ''; req.on('data', d => { s += d; if (s.length > 2000) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch (e) { no(e); } }); req.on('error', no); });
+  const read = (req, maxBytes = 2000) => new Promise((ok, no) => { let s = ''; req.on('data', d => { s += d; if (s.length > maxBytes) { no(new Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { no(e); } }); req.on('error', no); });
 
   const replay = new Replay(join(feeds.c.cacheDir,'replay'));
+  const stats = historyStats(replay);
   const ready = replay.load().catch(err=>{
     feeds.status.replay={ok:false,error:err.message};
     console.error('Replay index',err.message);
@@ -47,8 +86,36 @@ export function createApp(feeds, reports) {
   timer.unref();
   const server = http.createServer(async (req, res) => {
     try {
-      let p; try { p = new URL(req.url, 'http://x').pathname; } catch { return send(req, res, 400, { error: 'invalid address' }); }
+      let urlObj; try { urlObj = new URL(req.url, 'http://x'); } catch { return send(req, res, 400, { error: 'invalid address' }); }
+      const p = urlObj.pathname;
       if (req.method === 'POST') {
+        const token = cookieValue(req, 'fl_guest');
+        const publish = write => {
+          const {result, token: fresh} = community.guestWrite(token, ip(req), write);
+          if (fresh) {
+            const secure = process.env.TRUST_PROXY ? '; Secure' : '';
+            res.setHeader('Set-Cookie', `fl_guest=${fresh}; Path=/api/community; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`);
+          }
+          if (result.status === 201) memo.delete('safety');
+          return send(req, res, result.status, result);
+        };
+        if (p === '/api/community/posts') {
+          let body; try { body = await read(req, 750000); } catch { return send(req, res, 400, { error: 'invalid or oversized payload' }); }
+          return publish(user => community.createPost({ ...body, userLat: null, userLon: null }, user, ip(req)));
+        }
+        const cComment = /^\/api\/community\/posts\/([\w-]{36})\/comments$/.exec(p);
+        if (cComment) {
+          let body; try { body = await read(req); } catch { return send(req, res, 400, { error: 'invalid request' }); }
+          return publish(user => community.addComment(cComment[1], body, user, ip(req)));
+        }
+        const cInteract = /^\/api\/community\/posts\/([\w-]{36})\/interact$/.exec(p);
+        if (cInteract) {
+          if (!community.isPublic(cInteract[1])) return send(req,res,404,{error:'post not found'});
+          let body; try { body = await read(req); } catch { return send(req, res, 400, { error: 'invalid request' }); }
+          const r = community.interact(cInteract[1], String(body?.kind || ''), community.getUserFromToken(token), ip(req));
+          if (r.status === 200) memo.delete('safety');
+          return send(req, res, r.status, r);
+        }
         const vote = /^\/api\/reports\/([\w-]{36})\/vote$/.exec(p);
         if (p !== '/api/reports' && p !== '/api/sightings' && !vote) return send(req, res, 404, { error: 'not found' });
         let body; try { body = await read(req); } catch { return send(req, res, 400, { error: 'invalid request' }); }
@@ -61,6 +128,25 @@ export function createApp(feeds, reports) {
         return send(req, res, r.status, r);
       }
       if (req.method !== 'GET') return send(req, res, 405, { error: 'method not allowed' });
+      if (p === '/health') return send(req, res, 200, { ok: true });
+      if (p === '/api/community/posts') {
+        const posts = community.listPosts({
+          category: urlObj.searchParams.get('category') || undefined,
+          anchorKey: urlObj.searchParams.get('anchor') || undefined,
+          hours: urlObj.searchParams.has('hours') ? Number(urlObj.searchParams.get('hours')) : null,
+          limit: urlObj.searchParams.has('limit') ? Number(urlObj.searchParams.get('limit')) : 60
+        });
+        return send(req, res, 200, { now: Date.now(), posts });
+      }
+      if (p === '/api/community/history') return send(req,res,200,{posts:community.reportHistory()});
+      if (p === '/api/community/safety') return send(req, res, 200, cached('safety', 10000, () => community.safetyGeoJSON()));
+      const cCommentsGet = /^\/api\/community\/posts\/([\w-]{36})\/comments$/.exec(p);
+      if (cCommentsGet) return send(req, res, 200, { comments: community.listComments(cCommentsGet[1]) });
+      const cPhoto = /^\/api\/community\/photos\/([0-9a-f-]{36}\.(?:webp|jpg|png))$/.exec(p);
+      if (cPhoto) {
+        const img = community.readPhoto(cPhoto[1]);
+        return img ? send(req, res, 200, img.buffer, img.mime, 'no-store') : send(req, res, 404, { error: 'photo not found' });
+      }
       if (p === '/api/state') {
         const v = cached('state', 1500, () => ({ now: Date.now() / 1000, vehicles: feeds.vehicles(), problems: feeds.problems(), reports: reports.current(), tram: feeds.tramStatus(), conditions: feeds.city?.summary() }));
         if (!v.vehicles.length) memo.delete('state');
@@ -81,6 +167,7 @@ export function createApp(feeds, reports) {
         const lots = feeds.parking.lots.map(lot=>now-lot.at>900 ? {...lot,free:null,issue:'stale'} : lot);
         return send(req,res,200,{now,lots,checks:feeds.checks.summary(now),trend:feeds.checks.trend(now)});
       }
+      if (p === '/api/history/stats') { await ready; return send(req,res,200,await stats()); }
       if (p === '/api/history') { await ready; return send(req, res, 200, replay.times()); }
       if (/^\/api\/history\/\d+$/.test(p)) {
         await ready;
@@ -130,6 +217,16 @@ export function createApp(feeds, reports) {
         }
         return { ...base, features: [...ribbons, ...base.features], incidents, noticesAvailable };
       }));
+      const routeRequest = /^\/api\/stop-routes\/([\w:.%-]{1,100})$/.exec(p);
+      if (routeRequest) {
+        let id;
+        try { id=decodeURIComponent(routeRequest[1]); } catch { return send(req,res,400,{error:'invalid stop'}); }
+        const value=urlObj.searchParams.get('date');
+        const date=value===null?null:calendarDate(value);
+        if (value!==null && date===null) return send(req,res,400,{error:'invalid date'});
+        const schedule=stopRoutes(feeds,id,Date.now()/1000,date);
+        return schedule ? send(req,res,200,schedule) : send(req,res,404,{error:'schedule unavailable'});
+      }
       const ts = /^\/api\/stop\/([\w:.%-]{1,80})$/.exec(p);
       if (ts) {
         let sid;
@@ -144,7 +241,8 @@ export function createApp(feeds, reports) {
       if (p === '/api/status') return send(req, res, 200, feeds.status);
       const st = /^\/api\/stations\/([\w-]+)$/.exec(p), station = st && config.stations.find(s => s.id === st[1]);
       if (station) return send(req, res, 200, cached(p, 10000, () => ({ now: Date.now() / 1000, station: station.name, trains: feeds.board(station) })));
-      const file = normalize(join(root, p === '/' ? 'index.html' : p));
+      const rel = p === '/' ? 'index.html' : p === '/privacy' ? 'privacy.html' : p;
+      const file = normalize(join(root, rel));
       if (!file.startsWith(root) || !types[extname(file)]) return send(req, res, 404, { error: 'not found' });
       return send(req, res, 200, await readFile(file), types[extname(file)], 'no-cache');
     } catch (e) {
@@ -152,7 +250,7 @@ export function createApp(feeds, reports) {
       console.error(e); if (!res.headersSent) send(req, res, 500, { error: 'server error' });
     }
   });
-  server.on('close', () => clearInterval(timer));
+  server.on('close', () => { clearInterval(timer); if (ownsCommunity) community.close(); });
   return server;
 }
 

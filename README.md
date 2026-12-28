@@ -1,18 +1,24 @@
-# Firenze dal vivo
+# Città dal Vivo · Firenze
 
-A free, non-profit live 3D map of Florence: buses, trams, Trenitalia and Italo trains, station boards and rider warnings.
+A free, non-profit, open-source live 3D map of Florence — buses, trams, Trenitalia and Italo trains, station boards, urban traffic, parking and citizen reports.
 
-## Run it
+Live site: **[cittadalvivo.it](https://cittadalvivo.it)** · License: **[MIT](LICENSE)**
 
-You need Node.js 20 or newer.
+> **Open-source note:** Florence is the first live city in this repository. Upcoming releases will modularize city configuration, feeds, and landmarks so anyone can run **Città dal Vivo** for their own city.
 
-```
+## Run it locally
+
+You need **Node.js 22.13 or newer** (Node 24 LTS recommended, uses built-in `node:sqlite`).
+
+```bash
 npm install
 npm run check
 npm start
 ```
 
-Then open http://localhost:3000. `npm run check` tests every feed at the same time and says how fresh each one is. The first run takes about 7 minutes, because the regional server sends the 190 MB bus timetable slowly. After that a saved copy in `data/cache` is used for 12 hours.
+Then open http://localhost:3000 (privacy & data sources page at `/privacy`, health check at `/health`). `npm run check` tests every feed at the same time and says how fresh each one is. The first run takes about 7 minutes, because the regional server sends the 190 MB bus timetable slowly. After that a saved copy in `data/cache` is used for 12 hours.
+
+See [.env.example](.env.example) for environment variables (`CONTACT`, `TRUST_PROXY`, `COMMUNITY_SECRET`, `CACHE_DIR`).
 
 ## Explore Florence
 
@@ -78,13 +84,30 @@ If live delays stop for 5 minutes, trains fall back to the timetable and the app
 
 ## Put it online
 
-1. Put this folder in a GitHub repository.
-2. On a host such as Render or Fly.io, create a web service from it. It will use the `Dockerfile`.
-3. Set `CONTACT` to your email or website, so feed owners can reach you.
-4. Set `TRUST_PROXY=1` if the host puts a proxy in front of the app (Render and Fly.io do). It keeps the limit on warnings per person working.
-5. Check `/api/status` on your site to see the health of each feed.
+### Option A: Cloudflare Workers + Containers (used by `cittadalvivo.it`)
 
-Give it 2 GB of memory: the server uses about 600 MB, and reading the bus timetable takes another 600 MB for about 10 seconds, in a separate process. Keep `data/` on a persistent disk if you can, so a restart does not download the timetables again. Warnings are saved in `data/reports.json`; without a persistent disk they are lost on restart, which is fine because they last 45 minutes.
+Static assets (`public/`) are served from Cloudflare's edge CDN, while `/api/*` and `/health` route to a singleton Cloudflare Container (`standard-1`, 4 GiB RAM) running `Dockerfile` via [worker.js](worker.js) and [wrangler.jsonc](wrangler.jsonc). A Cron Trigger (`*/5 * * * *`) keeps the container warm so the GTFS timetable stays loaded.
+
+1. Ensure Docker is running and you are authenticated with Cloudflare (`npx wrangler login`).
+2. Set your production secret once:
+   ```bash
+   npx wrangler secret put COMMUNITY_SECRET
+   ```
+3. Deploy:
+   ```bash
+   npm run deploy
+   ```
+4. Attach your custom domain in `wrangler.jsonc` or the Cloudflare Dashboard (**Workers & Pages → Settings → Domains & Routes**) and verify `/api/status`.
+
+> **Persistence note:** Container local disk on Cloudflare Containers is ephemeral across rollouts/restarts. Timetables re-download automatically; durable D1/R2 sync for community reports is planned in an upcoming release.
+
+### Option B: Docker host (VPS, Render, Fly.io, Railway)
+
+1. Build and run the included `Dockerfile` (Node 24 LTS).
+2. Set `CONTACT` to your email or website so feed owners can reach you.
+3. Set `TRUST_PROXY=1` behind a reverse proxy and set a random `COMMUNITY_SECRET`.
+4. Mount a persistent disk at `/app/data` (recommended: 2 GB RAM, ~600 MB baseline + ~600 MB during bus timetable parsing).
+5. Check `/api/status` and `/health` on your site.
 
 ## Before you launch
 
@@ -100,3 +123,13 @@ Give it 2 GB of memory: the server uses about 600 MB, and reading the bus timeta
 ### Checking rendering changes
 
 Count MapLibre render events on a settled camera with the same visible fleet and viewport. In the December 2026 mobile Chrome check, continuous label placement kept rendering frames even between explicit redraws. Setting the map's fadeDuration to zero let the redraw limits take effect. Check actual device power usage separately.
+
+### Public trees
+
+[Alberi, Comune di Firenze, Direzione Ambiente](https://opendata.comune.fi.it/page_dataset_show?id=42cd1073-521f-4040-9491-e993d03663a4)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), snapshot 2026-12-24.
+Download [municipal GeoJSON](https://datigis.comune.fi.it/json/alberi_pubblici.json)
+and run `node make-trees.js alberi_pubblici.json` to refresh the derived coordinates.
+At 0.00001 degree precision 82,269 records yield 81,885 distinct positions.
+Species and circumference inform illustrative shapes and sizes, with default sizes
+for 4,103 points. The 3D view shows up to 420 nearby trees at zoom 15.5 and above.

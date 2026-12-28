@@ -1,3 +1,4 @@
+import { tramPlatforms } from './stop-routes.js';
 import { TravelMemory, markPairs } from './learning.js';
 import { available, gestResources, validateTram } from './tram-calendar.js';
 import { parkingSnapshot, PredictionChecks } from './observations.js';
@@ -159,7 +160,7 @@ export class Feeds {
   async readBuses(file) {
     const parsed = join(this.c.cacheDir, 'bus-parsed.json');
     const st = await stat(file).catch(() => null);
-    const sig = st ? `express-v1:${st.size}:${Math.floor(st.mtimeMs)}:${this.c.bbox.join(',')}` : '';
+    const sig = st ? `stop-board-v2:${st.size}:${Math.floor(st.mtimeMs)}:${this.c.bbox.join(',')}` : '';
     if (sig) {
       try {
         const cached = JSON.parse(await readFile(parsed, 'utf8'));
@@ -800,24 +801,29 @@ export class Feeds {
         const trip = data.trips.get(key.slice(0, key.lastIndexOf('|')));
         if (!trip) continue;
         for (const call of update.stops) {
-          const expected = call.arrTime ?? call.depTime;
-          if (call.stop !== id || call.skipped || !Number.isFinite(expected) || expected < now || expected > now + 3600) continue;
+          if (call.stop !== id || call.skipped) continue;
+          // A bus waiting at the stop is still boardable until its departure.
+          const useArrival = Number.isFinite(call.arrTime) && call.arrTime >= now;
+          const expected = useArrival ? call.arrTime : call.depTime;
+          if (!Number.isFinite(expected) || expected < now || expected > now + 3600) continue;
+          const delay = (useArrival ? call.arrDelay : call.depDelay) ?? update.delay ?? null;
           arrivals.push({ vehicleId: ids.get(key), line: data.routes.get(trip.route) || '', dest: trip.headsign,
-            expected, delay: call.arrDelay ?? call.depDelay ?? update.delay, source: 'predicted' });
+            expected, delay, source: 'predicted' });
         }
       }
     }
-    return { stopId: 'bus:' + id, name: stop.name, live, arrivals: arrivals.sort((a,b) => a.expected - b.expected).slice(0, limit) };
+    return { stopId: 'bus:' + id, name: stop.name, live, updatedAt: live ? delays.at : null, arrivals: arrivals.sort((a,b) => a.expected - b.expected).slice(0, limit) };
   }
   stopBoard(stopId, now = Date.now() / 1000, limit = 10) {
     if (stopId.startsWith('bus:')) return this.busBoard(stopId.slice(4), now, limit);
     const tram = this.sched.get('tram');
     if (!tram?.data) return null;
     let stopName = null;
+    const platforms=tramPlatforms(tram.data,stopId);
     const out = [];
     for (const r of this.running(tram, now, 3600)) {
       if (r.cancelled) continue;
-      const idx = r.trip.stops.findIndex(st => st.id === stopId);
+      const idx = r.trip.stops.findIndex(st => platforms.has(st.id));
       if (idx < 0) continue;
       stopName ||= r.trip.stops[idx].name;
       const vid = `tram:${r.trip.number || r.trip.id}:${r.day.date}`;
@@ -835,15 +841,20 @@ export class Feeds {
     return { stopId, name: stopName, active:this.tramStatus(now*1000).active, arrivals: out.sort((a, b) => a.expected - b.expected).slice(0, limit) };
   }
   lines() {
-    const f = [], seenStops = new Set();
+    const f = [];
     for (const s of this.sched.values()) {
       for (const l of s.data?.lines || [])
         f.push({ type: 'Feature', properties: { mode: s.def.mode, line: l.line }, geometry: { type: 'LineString', coordinates: l.points } });
       if (s.def.mode === 'tram' && s.data) {
-        for (const t of s.data.trips.values()) for (const st of t.stops) {
-          if (seenStops.has(st.id)) continue;
-          seenStops.add(st.id);
-          f.push({ type: 'Feature', properties: { mode: 'tram-stop', id: st.id, name: st.name }, geometry: { type: 'Point', coordinates: [st.lon, st.lat] } });
+        const stations=new Map();
+        for (const trip of s.data.trips.values()) for (const st of trip.stops) {
+          if (!stations.has(st.id)) stations.set(st.id,{st,lines:new Set()});
+          stations.get(st.id).lines.add(trip.line.replace(/^(T\d+)\..*$/,'$1'));
+        }
+        for (const {st,lines} of stations.values()) {
+          const label=[...lines].sort().join(' · ');
+          f.push({type:'Feature',properties:{mode:'tram-stop',id:st.id,name:st.name,label},
+            geometry:{type:'Point',coordinates:[st.lon,st.lat]}});
         }
       }
     }

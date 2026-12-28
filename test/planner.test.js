@@ -87,3 +87,17 @@ test('selection splits exactly at moving tram and preserves clipped path distanc
   assert.deepEqual(routeSections(line,301).map(x=>x.kind),['done']);
   assert.deepEqual(routeSections({points:[]},0),[]);
 });
+
+test('stop board uses departure while a bus waits and keeps unknown delays separate',()=>{
+  const f=new Feeds(config), now=100000;
+  f.bus.data={stops:new Map([['A',{name:'Test'}]]),routes:new Map(),trips:new Map([['a',{route:'r'}]])};
+  f.bus.delays={at:now-30,map:new Map([['a|',{stops:[
+    {stop:'A',arrTime:now-30,depTime:now+10,arrDelay:90,depDelay:0},
+    {stop:'A',arrTime:now+200},
+    {stop:'A',arrTime:now+300,arrDelay:-60,depDelay:90}
+  ]}]])};
+  const board=f.stopBoard('bus:A',now);
+  assert.equal(board.updatedAt,now-30);
+  assert.deepEqual(board.arrivals.map(x=>[x.expected,x.delay]),[[now+10,0],[now+200,null],[now+300,-60]]);
+  assert.equal(f.stopBoard('bus:A',now+config.bus.maxAgeSec).updatedAt,null);
+});

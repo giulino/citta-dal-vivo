@@ -1,21 +1,30 @@
 {
-  "name": "firenze-live",
+  "name": "citta-dal-vivo",
   "version": "0.1.0",
-  "description": "Free, non-profit live 3D map of Florence buses, trams and trains",
+  "description": "Free, non-profit open-source live 3D map of Florence buses, trams, trains and urban life (cittadalvivo.it)",
+  "homepage": "https://cittadalvivo.it",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/giulino/citta-dal-vivo.git"
+  },
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
     "check": "node check-feeds.js",
-    "measure": "node measure.js score --save"
+    "measure": "node measure.js score --save",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "adm-zip": "^0.5.16",
     "gtfs-realtime-bindings": "^1.1.1",
     "proj4": "^2.23.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

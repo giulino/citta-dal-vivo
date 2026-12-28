@@ -35,7 +35,7 @@ export const cityText = {
 export const satelliteYears = [2025, 2024, 2023, 2021];
 export function satelliteLayer(map,onFailure,onChange=()=>{}) {
   let enabled = false, year = 2025;
-  const streets = ['road-casing','road','rail-bed','rail','bridge-casing','bridge','bridge-water','bridge-neighbours','buildings','monuments-3d'];
+  const streets = ['road-casing','road','rail-bed','rail','bridge-casing','bridge','bridge-water','bridge-light','bridge-neighbours','buildings','monuments-3d'];
   const srcOf = y => 'sentinel-' + y;
   const visibility = (id,show) => {
     if (map.getLayer(id)) map.setLayoutProperty(id,'visibility',show?'visible':'none');

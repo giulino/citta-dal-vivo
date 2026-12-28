@@ -107,3 +107,31 @@ test('a moved reminder fires at once when less than five minutes are left', () =
   assert.equal(planner.movedDue(late, now + 60, now), now + 60);
   assert.equal(planner.movedDue(late, now + 900, now), now + 600);
 });
+
+test('health, privacy page and persisted community secret work without a hardcoded default', async () => {
+  const dir = await cache();
+  const prev = process.env.COMMUNITY_SECRET;
+  delete process.env.COMMUNITY_SECRET;
+  const f = new Feeds({ ...config, cacheDir: dir }, () => {}), app = createApp(f, { current: () => [] });
+  await new Promise(r => app.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${app.address().port}`;
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true });
+
+    const privacy = await fetch(`${base}/privacy`);
+    assert.equal(privacy.status, 200);
+    assert.match(await privacy.text(), /Privacy e fonti dati/);
+
+    const missing = await fetch(`${base}/../package.json`);
+    assert.equal(missing.status, 404);
+
+    const secret = (await readFile(join(dir, '.community-secret'), 'utf8')).trim();
+    assert.match(secret, /^[0-9a-f]{64}$/);
+    assert.notEqual(secret, 'florence-local-dev');
+  } finally {
+    app.close();
+    if (prev !== undefined) process.env.COMMUNITY_SECRET = prev;
+  }
+});

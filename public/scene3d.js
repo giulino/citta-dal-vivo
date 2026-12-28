@@ -1289,7 +1289,7 @@ window.Florence3D = (() => {
       const view={center:[(pos.x-origin.ox)/origin.s,(origin.oy-pos.y)/origin.s],
         zoom:map.getZoom(),night:!!sunLighting(prefersDark.matches).night};
       if(!added.length && groups.size===keys.size && previous && previous.night===view.night &&
-        [16.4,16.75,18].every(t=>(previous.zoom>=t)===(view.zoom>=t)) && Math.abs(view.zoom-previous.zoom)<.35 &&
+        [15.5,16.4,16.75,18].every(t=>(previous.zoom>=t)===(view.zoom>=t)) && Math.abs(view.zoom-previous.zoom)<.35 &&
         Math.hypot(previous.center[0]-view.center[0],previous.center[1]-view.center[1])<48)return;
       previous=view;
       keys=new Set(groups.keys());

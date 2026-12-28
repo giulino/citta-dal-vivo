@@ -244,7 +244,7 @@ function drawBuilding(mesh,building,plan,detail,night,close) {
   }
 }
 
-export function buildDistrict(buildings,{center,zoom,night}) {
+export function buildDistrict(buildings,{center,zoom,night},trees=[]) {
   const mesh=new Batch(),radius=Math.max(270,Math.min(1100,650*2**(16-zoom)));
   const stats={nearby:0,drawn:0,detailed:0,courtyards:0,skipped:0,limited:0};
   const near=[];
@@ -266,6 +266,7 @@ export function buildDistrict(buildings,{center,zoom,night}) {
   }
   stats.limited=near.length-stats.drawn-stats.skipped;
   stats.radius=stats.limited ? near[stats.drawn+stats.skipped].d : radius;
+  stats.trees=zoom>=15.5?grove(mesh,trees,center,stats.radius):0;
   return {vertices:mesh.data.slice(0,mesh.length),stats};
 }
 
@@ -315,4 +316,39 @@ export function mergeTiles(tiles) {
       }
   }
   return {buildings,duplicates:candidates.length-buildings.length};
+}
+
+// Positions are surveyed. Heights and evergreen silhouettes are illustrative.
+export function projectTrees(packed,origin){
+  const result=[];
+  for(let i=0;i<packed.length;i+=3){
+    const [x,y]=projectPoint([11+packed[i]/1e5,43+packed[i+1]/1e5],origin);
+    result.push({x,y,form:packed[i+2]>>4,h:packed[i+2]%16});
+  }
+  return result;
+}
+
+function grove(mesh,trees,center,radius){
+  const nearby=[];
+  for(const tree of trees){
+    const dx=tree.x-center[0],dy=tree.y-center[1],d=dx*dx+dy*dy;
+    if(d<radius*radius)nearby.push({tree,d});
+  }
+  nearby.sort((a,b)=>a.d-b.d);
+  for(const {tree:{x,y,h,form}} of nearby.slice(0,420)){
+    const r=h*[.31,.105,.37][form],base=h*[.28,.13,.61][form];
+    const leaf=form===1?[.17,.36,.24]:form===2?[.26,.44,.28]:
+      Math.sin(x+y)>0?[.39,.57,.29]:[.32,.51,.28];
+    const trunk=[.44,.34,.25];
+    const point=(i,n,w,z)=>[x+w*Math.cos(i*2*Math.PI/n),y+w*Math.sin(i*2*Math.PI/n),z];
+    for(let i=0;i<3;i++)
+      mesh.quad(point(i,3,.19,0),point(i+1,3,.19,0),point(i+1,3,.13,base),point(i,3,.13,base),trunk);
+    const middle=base+(h-base)*(form===1?.28:.47);
+    for(let i=0;i<6;i++){
+      const a=point(i,6,r,middle),b=point(i+1,6,r,middle);
+      mesh.tri([x,y,base],b,a,leaf);
+      mesh.tri(a,b,[x,y,h],leaf);
+    }
+  }
+  return Math.min(nearby.length,420);
 }

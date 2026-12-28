@@ -35,7 +35,7 @@ export class Replay {
   }
   async record(vehicles,minute=minuteNow()) {
     const rows=vehicles.filter(v=>v.source!=='crowd').map(v=>
-      [v.mode,v.line,v.operator,+v.lon.toFixed(5),+v.lat.toFixed(5),Math.round(v.bearing||0),v.delay]);
+      [v.mode,v.line,v.operator,+v.lon.toFixed(5),+v.lat.toFixed(5),Math.round(v.bearing||0),v.delay,...(v.dest || v.number ? [v.dest || '',String(v.number || '')] : [])]);
     if (rows.length) await this.save(minute,rows);
     await this.prune(minute);
   }
@@ -43,7 +43,7 @@ export class Replay {
     if (this.index.has(minute)) return;
     if (this.pending.has(minute)) return this.pending.get(minute);
     if (!Number.isSafeInteger(minute) || minute<=0 || !Array.isArray(rows) || !rows.length ||
-        rows.some(r=>!Array.isArray(r) || r.length!==7 || !['bus','tram','train'].includes(r[0]) ||
+        rows.some(r=>!Array.isArray(r) || ![7,9].includes(r.length) || !r.slice(7).every(x=>typeof x==='string') || !['bus','tram','train'].includes(r[0]) ||
           ![r[1],r[2]].every(x=>x==null||typeof x==='string') || !r.slice(3,6).every(Number.isFinite) ||
           (r[6]!=null && !Number.isFinite(r[6])))) throw new Error('Invalid replay frame');
     const file=this.file(minute);
